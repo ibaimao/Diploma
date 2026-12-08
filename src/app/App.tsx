@@ -20,8 +20,7 @@ export function App() {
         aria-describedby="prototype-description"
       >
         <p id="prototype-description" className="sr-only">
-          Задачи сохраняются в этом браузере. Комната — иллюстрация-заглушка, а
-          не 3D. Остальные разделы пока не реализованы.
+          Задачи сохраняются в этом браузере. В комнате показана иллюстрация кота. Остальные разделы пока не реализованы.
         </p>
         <Navigation active={section} onSelect={setSection} />
         <div id="main-content" className="workspace" tabIndex={-1}>

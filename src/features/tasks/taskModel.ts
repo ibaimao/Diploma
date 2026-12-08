@@ -1,5 +1,6 @@
 import type { Task, TaskColor, TaskInput, TaskPriority } from "./types";
 import { deadlineAt, isLocalDate, isInstant } from "./taskDates";
+import { localDay } from "../../shared/time";
 
 export const priorityColors: Record<TaskPriority, TaskColor> = {
   high: "coral",
@@ -57,8 +58,15 @@ export function editTask(tasks: Task[], id: string, input: TaskInput): Task[] {
   return tasks.map((task) => (task.id === id ? { ...task, ...clean } : task));
 }
 export function toggleTask(tasks: Task[], id: string): Task[] {
+  const today = localDay(new Date());
   return tasks.map((task) =>
-    task.id === id ? { ...task, completed: !task.completed } : task,
+    task.id === id
+      ? {
+          ...task,
+          completed: !task.completed,
+          completed_on: task.completed ? undefined : today,
+        }
+      : task,
   );
 }
 export function deleteTask(tasks: Task[], id: string): Task[] {
@@ -84,7 +92,7 @@ export function selectTasks(tasks: Task[], day: string, now: Date) {
     ),
     overdue: sorted.filter((task) => isOverdue(task, now)),
     completed: sorted.filter(
-      (task) => task.planned_date === day && task.completed,
+      (task) => task.completed && (task.completed_on ?? task.planned_date) === day,
     ),
   };
 }

@@ -24,6 +24,7 @@ function parseTasks(value: unknown): Task[] {
       !task.id ||
       ids.has(task.id) ||
       typeof task.completed !== "boolean" ||
+      (task.completed_on !== undefined && !isLocalDate(task.completed_on)) ||
       typeof task.actual_minutes !== "number" ||
       !Number.isFinite(task.actual_minutes) ||
       task.actual_minutes < 0 ||

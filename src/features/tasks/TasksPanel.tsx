@@ -30,39 +30,24 @@ export function TasksPanel() {
   );
   return (
     <section className="tasks-content" aria-labelledby="tasks-title">
-      <div className="panel-heading">
+      <header className="tasks-header">
         <h1 id="tasks-title">Задачи на день</h1>
-        <svg
-          className="heading-rays"
-          viewBox="0 0 24 30"
-          fill="none"
-          aria-hidden="true"
+        <button
+          type="button"
+          className="add-task-button"
+          aria-label="Добавить задачу"
+          disabled={!ready}
+          onClick={() => setEditor("new")}
         >
-          <path
-            d="m6 8 4-6m2 13 8-3m-7 12 6 3"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-        </svg>
-      </div>
+          <Plus aria-hidden="true" />
+        </button>
+      </header>
       <div
         className="tasks-paper"
         role="region"
         aria-label="Список задач"
         tabIndex={0}
       >
-        <div className="task-toolbar">
-          <button
-            type="button"
-            className="add-task-button"
-            aria-label="Добавить задачу"
-            disabled={!ready}
-            onClick={() => setEditor("new")}
-          >
-            <Plus aria-hidden="true" />
-          </button>
-        </div>
         {error && (
           <div className="task-storage-error" role="alert">
             {error} <button onClick={reload}>Повторить</button>
@@ -76,22 +61,23 @@ export function TasksPanel() {
         )}
         {overdue.length > 0 && (
           <>
-            <div className="overdue-heading">
-              <h2>Просроченные задачи</h2>
-              <span aria-hidden="true" />
-            </div>
-            <ul className="task-list" aria-label="Просроченные задачи">
+            <h2 className="group-heading overdue-heading" id="overdue-title">
+              Просроченные задачи
+            </h2>
+            <ul className="task-list" aria-labelledby="overdue-title">
               {overdue.map((task) => renderTask(task, true))}
             </ul>
           </>
         )}
         {completed.length > 0 && (
-          <ul
-            className="task-list completed-list"
-            aria-label="Выполненные задачи дня"
-          >
-            {completed.map((task) => renderTask(task, false))}
-          </ul>
+          <>
+            <h2 className="group-heading completed-heading" id="completed-title">
+              Выполненные задачи
+            </h2>
+            <ul className="task-list" aria-labelledby="completed-title">
+              {completed.map((task) => renderTask(task, false))}
+            </ul>
+          </>
         )}
         {editor === "new" && (
           <QuickTaskEditor

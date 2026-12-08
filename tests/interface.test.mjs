@@ -98,40 +98,18 @@ test("Fresh storage starts empty with current local clock and unchanged scroll s
   );
   const region = container.querySelector('.tasks-paper[role="region"]');
   assert.equal(region.tabIndex, 0);
-  assert.equal(
-    region.contains(container.querySelector(".panel-heading")),
-    false,
-  );
+  const header = container.querySelector(".tasks-header");
+  assert.ok(header.contains(container.querySelector("#tasks-title")));
+  assert.ok(header.contains(container.querySelector(".add-task-button")));
+  assert.equal(region.contains(header), false);
   assert.equal(region.contains(container.querySelector(".pet-room")), false);
 });
 
-test("Responsive room viewports preserve the illustration ratio and keep gradient IDs independent", () => {
-  const desktop = container.querySelector(".room-illustration--desktop");
-  const mobile = container.querySelector(".room-illustration--mobile");
-  assert.ok(desktop);
-  assert.ok(mobile);
-  assert.equal(desktop.getAttribute("preserveAspectRatio"), "xMidYMid slice");
-  assert.equal(mobile.getAttribute("preserveAspectRatio"), "xMidYMid meet");
-  const desktopBox = desktop.getAttribute("viewBox").split(/\s+/).map(Number);
-  const mobileBox = mobile.getAttribute("viewBox").split(/\s+/).map(Number);
-  assert.ok(
-    mobileBox[3] < desktopBox[3],
-    "Mobile composition uses its own viewport, not stretched artwork",
-  );
-  const gradientIds = [
-    ...container.querySelectorAll(".room-illustration [id]"),
-  ].map((element) => element.id);
-  assert.equal(new Set(gradientIds).size, gradientIds.length);
-  for (const illustration of [desktop, mobile]) {
-    for (const element of illustration.querySelectorAll('[fill^="url(#"]')) {
-      const id = element.getAttribute("fill").slice(5, -1);
-      assert.ok(
-        [...illustration.querySelectorAll("[id]")].some(
-          (target) => target.id === id,
-        ),
-      );
-    }
-  }
+test("The pet room shows the supplied cat picture with a text alternative", () => {
+  const pictures = container.querySelectorAll(".pet-room img");
+  assert.equal(pictures.length, 1);
+  assert.match(pictures[0].getAttribute("src"), /cat-room.*\.jpg$/);
+  assert.match(pictures[0].alt, /Кот в красной шапке/);
 });
 
 for (const label of [
@@ -239,7 +217,7 @@ test("Quick add defaults to today, null duration/deadline, no priority or manual
   assert.equal(container.querySelector('[aria-label="Выбранный день"]'), null);
   assert.equal(container.querySelector(".overdue-heading"), null);
   assert.equal(
-    container.querySelector('[aria-label="Просроченные задачи"]'),
+    container.querySelector('[aria-labelledby="overdue-title"]'),
     null,
   );
   await click("Добавить задачу");
@@ -330,6 +308,7 @@ test("Ordering is daily unfinished → overdue → completed, with completion/un
   const late = model.createTask(
     input({
       title: "Просроченная",
+      planned_date: "2000-01-01",
       deadline: {
         kind: "datetime",
         at: new Date(Date.now() - 60000).toISOString(),
@@ -346,21 +325,30 @@ test("Ordering is daily unfinished → overdue → completed, with completion/un
   assert.ok(
     container.querySelector(".task-card--completed .task-title-button"),
   );
+  assert.deepEqual(
+    [...container.querySelectorAll(".tasks-paper h2")].map(
+      (node) => node.textContent,
+    ),
+    ["Просроченные задачи", "Выполненные задачи"],
+  );
   await click("Выполнено: Просроченная");
   assert.equal(container.querySelector(".overdue-heading"), null);
   assert.equal(
-    container.querySelector('[aria-label="Просроченные задачи"]'),
+    container.querySelector('[aria-labelledby="overdue-title"]'),
     null,
   );
   assert.deepEqual(titles(), ["Вторая", "Просроченная", "Первая"]);
   await remount();
-  assert.equal(container.querySelectorAll(".task-card--completed").length, 2);
+  const completedList = container.querySelector('[aria-labelledby="completed-title"]');
+  assert.equal(completedList.querySelectorAll(".task-card--completed").length, 2);
+  assert.equal(stored().find((task) => task.id === "late").planned_date, "2000-01-01");
   await click("Выполнено: Первая");
   assert.deepEqual(titles(), ["Первая", "Вторая", "Просроченная"]);
   await click("Выполнено: Просроченная");
   assert.ok(container.querySelector(".overdue-heading"));
   assert.deepEqual(titles(), ["Первая", "Вторая", "Просроченная"]);
   assert.equal(container.querySelectorAll(".task-card--completed").length, 0);
+  assert.equal(container.querySelector("#completed-title"), null);
   assert.ok(stored().every((task) => task.actual_minutes === 0));
 });
 

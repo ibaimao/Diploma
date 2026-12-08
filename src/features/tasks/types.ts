@@ -19,11 +19,12 @@ export interface Task {
   category: string;
   priority: TaskPriority;
   completed: boolean;
+  completed_on?: string;
   schedule_blocks: ScheduleBlock[];
 }
 export type TaskInput = Omit<
   Task,
-  "id" | "completed" | "actual_minutes" | "schedule_blocks"
+  "id" | "completed" | "completed_on" | "actual_minutes" | "schedule_blocks"
 >;
 
 // Archived reference fixture, never loaded into user storage.

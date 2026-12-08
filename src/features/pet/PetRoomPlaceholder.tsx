@@ -5,12 +5,8 @@ import { RoomIllustration } from "./RoomIllustration";
 export function PetRoomPlaceholder() {
   const now = useLocalNow();
   return (
-    <aside
-      className="pet-room"
-      aria-label="Комната питомца — иллюстрация-заглушка"
-    >
-      <RoomIllustration layout="desktop" />
-      <RoomIllustration layout="mobile" />
+    <aside className="pet-room" aria-label="Комната питомца">
+      <RoomIllustration />
       <div className="room-date" aria-label={now.toLocaleString("ru-RU")}>
         <span>
           {now
