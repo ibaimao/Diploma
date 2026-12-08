@@ -1,7 +1,8 @@
 import type { EventInput } from "@fullcalendar/core";
 import { priorityColors } from "../tasks/taskModel";
 import type { Task } from "../tasks/types";
-import type { FixedEvent } from "./scheduling";
+import { occursOn, eventTimeLabel, type FixedEvent } from "./scheduling";
+import { localDay } from "../../shared/time";
 
 const colors = {
   coral: "#f3a487",
@@ -13,6 +14,7 @@ const colors = {
 export function calendarEntries(
   tasks: Task[],
   events: FixedEvent[],
+  range: { start: Date; end: Date },
   timeline = false,
 ) {
   const entries: EventInput[] = [];
@@ -46,26 +48,27 @@ export function calendarEntries(
     }
   }
   for (const [index, event] of events.entries()) {
-    const common = {
-      id: `event-${event.id}`,
-      title: event.title,
-      color: "#c6c0df",
-      textColor: "#354b56",
-      extendedProps: { fixedId: event.id, order: tasks.length + index },
-      allDay: !timeline,
-    };
-    if (event.weekly) {
+    const timed = timeline && Boolean(event.start && event.end);
+    const label = eventTimeLabel(event);
+    for (
+      const date = new Date(range.start);
+      date < range.end;
+      date.setDate(date.getDate() + 1)
+    ) {
+      const day = localDay(date);
+      if (!occursOn(event, day)) continue;
       entries.push({
-        ...common,
-        daysOfWeek: [new Date(`${event.date}T12:00`).getDay()],
-        startRecur: event.date,
-        ...(timeline && { startTime: event.start, endTime: event.end }),
-      });
-    } else {
-      entries.push({
-        ...common,
-        start: timeline ? `${event.date}T${event.start}` : event.date,
-        end: timeline ? `${event.date}T${event.end}` : undefined,
+        id: `event-${event.id}-${day}`,
+        title:
+          timeline && !timed && label
+            ? `${label} · ${event.title}`
+            : event.title,
+        color: "#c6c0df",
+        textColor: "#354b56",
+        extendedProps: { fixedId: event.id, order: tasks.length + index },
+        allDay: !timed,
+        start: timed ? `${day}T${event.start}` : day,
+        end: timed ? `${day}T${event.end}` : undefined,
       });
     }
   }

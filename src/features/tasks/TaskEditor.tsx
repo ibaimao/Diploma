@@ -302,7 +302,7 @@ function TaskEditor({
               </fieldset>
             )}
             {planning && (
-              <fieldset>
+              <fieldset className="planning-method">
                 <legend>Способ планирования</legend>
                 <label>
                   <input

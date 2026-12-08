@@ -361,7 +361,7 @@ test("Ordering is daily unfinished → overdue → completed, with completion/un
   assert.ok(stored().every((task) => task.actual_minutes === 0));
 });
 
-test("Only today's planned tasks appear; deadline does not define the planned day", async () => {
+test("Active tasks from past planned days remain visible without changing their calendar date", async () => {
   await seed([
     model.createTask(
       input({
@@ -379,13 +379,13 @@ test("Only today's planned tasks appear; deadline does not define the planned da
       "past",
     ),
   ]);
-  assert.deepEqual(titles(), ["Сегодня"]);
+  assert.deepEqual(titles(), ["Сегодня", "Прошлая без дедлайна"]);
   assert.equal(stored().length, 3);
   assert.equal(container.querySelector(".overdue-heading"), null);
   await click("Календарь");
   assert.equal(container.querySelectorAll("dialog,input,select").length, 0);
   await click("Задачи на день");
-  assert.deepEqual(titles(), ["Сегодня"]);
+  assert.deepEqual(titles(), ["Сегодня", "Прошлая без дедлайна"]);
 });
 
 test("No empty overdue section after deleting the last late task; deletion and close are safe", async () => {
@@ -1077,7 +1077,44 @@ test("The completion message follows the visible day list and keeps completed ca
   assert.equal(message(), null);
   await click("Выполнено: Доклад");
   assert.equal(message().textContent, "Ура! Все задачи выполнены!");
-  assert.ok(container.querySelector('[aria-labelledby="completed-title"] .task-checkbox'));
+  assert.equal(container.querySelector("#completed-title"), null);
+  assert.ok(container.querySelector('[aria-label="Выполненные задачи"] .task-checkbox'));
   await click("Выполнено: Доклад");
   assert.equal(message(), null);
+});
+
+test("A carried task moves to overdue at the deadline and keeps its calendar interval", () => {
+  const task = model.createTask(input({
+    planned_date: "2027-03-01",
+    deadline: dates.exactDeadline("2027-03-03", "12:00"),
+    estimated_minutes: 30,
+  }), "carry");
+  const placed = scheduling.placeTask([task], task.id, task.planned_date, "10:15", []);
+  const before = structuredClone(placed);
+  const day = "2027-03-03";
+  assert.deepEqual(model.selectTasks(placed, day, new Date(day + "T11:59:59")).daily, placed);
+  const after = model.selectTasks(placed, day, new Date(day + "T12:00:01"));
+  assert.deepEqual(after.daily, []);
+  assert.deepEqual(after.overdue, placed);
+  assert.deepEqual(placed, before);
+});
+
+test("Annual events use the same calendar date and reserve only a complete interval", () => {
+  const event = { id: "annual", title: "Встреча", date: "2028-02-29", start: "", end: "", weekly: false, yearly: true };
+  assert.equal(scheduling.occursOn(event, "2024-02-29"), false);
+  assert.equal(scheduling.occursOn(event, "2029-02-28"), false);
+  assert.equal(scheduling.occursOn(event, "2029-03-01"), false);
+  assert.equal(scheduling.occursOn(event, "2032-02-29"), true);
+  const task = model.createTask(input({ estimated_minutes: 30 }), "slot");
+  for (const times of [{ start: "", end: "" }, { start: "10:00", end: "" }, { start: "", end: "11:00" }]) {
+    const occurrence = { ...event, ...times };
+    scheduling.saveEvents(window.localStorage, [occurrence]);
+    assert.deepEqual(scheduling.loadEvents(window.localStorage), [occurrence]);
+    assert.doesNotThrow(() => scheduling.placeTask([task], task.id, "2032-02-29", "10:15", [occurrence]));
+  }
+  const timed = { ...event, start: "10:00", end: "11:00" };
+  assert.throws(() => scheduling.placeTask([task], task.id, "2032-02-29", "10:15", [timed]), /занято/);
+  assert.throws(() => scheduling.assertEventFree(timed, [], [
+    { ...timed, id: "weekly", date: "2028-03-01", yearly: false, weekly: true },
+  ]), /пересекаются/);
 });

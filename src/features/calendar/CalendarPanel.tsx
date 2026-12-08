@@ -115,11 +115,11 @@ export function CalendarPanel({
       return;
     setDayOpen(true);
   }
-  const feedback = (
+  const feedback = (choosingTime: boolean) => (
     <>
       {pending && (
         <div className="placement-banner" role="status">
-          {dayOpen ? "Выберите время начала" : "Выберите день"} для задачи «
+          {choosingTime ? "Выберите время начала" : "Выберите день"} для задачи «
           {pending.title}»
           <button
             onClick={() => {
@@ -147,7 +147,9 @@ export function CalendarPanel({
   return (
     <section className="tasks-content calendar-content" aria-label="Календарь">
       <header className="tasks-header">
-        <h1>Календарь</h1>
+        <h1>
+          <span>Календарь</span>
+        </h1>
         <div className="calendar-modes" role="group" aria-label="Вид календаря">
           <button
             aria-pressed={mode === "dayGridWeek"}
@@ -181,7 +183,7 @@ export function CalendarPanel({
               Добавить событие
             </button>
           </div>
-          {!dayOpen && feedback}
+          {feedback(false)}
           <div className="calendar-dates">
             <button
               aria-label="Предыдущий период"
@@ -261,7 +263,9 @@ export function CalendarPanel({
             eventDisplay="block"
             eventOrder="order"
             eventOrderStrict
-            events={calendarEntries(sortedTasks, events)}
+            events={(range, done) =>
+              done(calendarEntries(sortedTasks, events, range))
+            }
             datesSet={({ view }) => {
               setTitle(view.title);
               const now = new Date();
@@ -311,68 +315,72 @@ export function CalendarPanel({
           />
         </div>
         {dayOpen && (
-          <DaySchedule
-            day={selectedDay}
-            tasks={sortedTasks.filter(
-              (task) => task.planned_date === selectedDay,
-            )}
-            events={events.filter((event) => occursOn(event, selectedDay))}
-            canAdd={store.ready && eventsReady && !pending}
-            onAdd={() => setEditor("new")}
-            onClose={closeDay}
-            onEdit={setEditor}
-            onToggle={(task) =>
-              store.change((current) => toggleTask(current, task.id))
-            }
-            onEvent={setEventEditor}
-          >
-            {feedback}
-            {pending && pending.estimated_minutes !== null && (
-              <>
-                <form
-                  className="time-placement"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const time = String(
-                      new FormData(event.currentTarget).get("start"),
-                    );
-                    place(pending.id, selectedDay, time);
-                  }}
-                >
-                  <label>
-                    Время начала <input type="time" name="start" required />
-                  </label>
-                  <button>Разместить</button>
-                </form>
-                <FullCalendar
-                  key={selectedDay}
-                  plugins={[timeGridPlugin, interactionPlugin]}
-                  locale={ruLocale}
-                  initialDate={selectedDay}
-                  initialView="timeGridDay"
-                  headerToolbar={false}
-                  dayHeaders={false}
-                  height="auto"
-                  allDayText="Без времени"
-                  events={calendarEntries(sortedTasks, events, true)}
-                  editable={false}
-                  eventStartEditable={false}
-                  eventDurationEditable={false}
-                  dateClick={({ date, allDay }) => {
-                    if (!allDay)
-                      place(
-                        pending.id,
-                        selectedDay,
-                        localDateTime(date).slice(11, 16),
+          <div className="day-overlay">
+            <DaySchedule
+              day={selectedDay}
+              tasks={sortedTasks.filter(
+                (task) => task.planned_date === selectedDay,
+              )}
+              events={events.filter((event) => occursOn(event, selectedDay))}
+              canAdd={store.ready && eventsReady && !pending}
+              onAdd={() => setEditor("new")}
+              onClose={closeDay}
+              onEdit={setEditor}
+              onToggle={(task) =>
+                store.change((current) => toggleTask(current, task.id))
+              }
+              onEvent={setEventEditor}
+            >
+              {feedback(true)}
+              {pending && pending.estimated_minutes !== null && (
+                <>
+                  <form
+                    className="time-placement"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const time = String(
+                        new FormData(event.currentTarget).get("start"),
                       );
-                  }}
-                  eventClick={() =>
-                    setNotice("Это место занято. Выберите другое время.")
-                  }
-                />
-              </>
-            )}
-          </DaySchedule>
+                      place(pending.id, selectedDay, time);
+                    }}
+                  >
+                    <label>
+                      Время начала <input type="time" name="start" required />
+                    </label>
+                    <button>Разместить</button>
+                  </form>
+                  <FullCalendar
+                    key={selectedDay}
+                    plugins={[timeGridPlugin, interactionPlugin]}
+                    locale={ruLocale}
+                    initialDate={selectedDay}
+                    initialView="timeGridDay"
+                    headerToolbar={false}
+                    dayHeaders={false}
+                    height="auto"
+                    allDayText="Без времени"
+                    events={(range, done) =>
+                      done(calendarEntries(sortedTasks, events, range, true))
+                    }
+                    editable={false}
+                    eventStartEditable={false}
+                    eventDurationEditable={false}
+                    dateClick={({ date, allDay }) => {
+                      if (!allDay)
+                        place(
+                          pending.id,
+                          selectedDay,
+                          localDateTime(date).slice(11, 16),
+                        );
+                    }}
+                    eventClick={() =>
+                      setNotice("Это место занято. Выберите другое время.")
+                    }
+                  />
+                </>
+              )}
+            </DaySchedule>
+          </div>
         )}
       </div>
       {editor !== null && (

@@ -9,6 +9,7 @@ export interface FixedEvent {
   start: string;
   end: string;
   weekly: boolean;
+  yearly?: boolean;
 }
 export const EVENTS_KEY = "study-planner.events.v1";
 export function validateEvent(event: FixedEvent) {
@@ -16,12 +17,16 @@ export function validateEvent(event: FixedEvent) {
     !event.id ||
     !event.title.trim() ||
     !isLocalDate(event.date) ||
-    typeof event.weekly !== "boolean"
+    typeof event.weekly !== "boolean" ||
+    (event.yearly !== undefined && typeof event.yearly !== "boolean") ||
+    (event.weekly && event.yearly) ||
+    typeof event.start !== "string" ||
+    typeof event.end !== "string"
   )
     throw new Error("Проверьте название и дату события.");
-  exactDeadline(event.date, event.start);
-  exactDeadline(event.date, event.end);
-  if (event.end <= event.start)
+  if (event.start) exactDeadline(event.date, event.start);
+  if (event.end) exactDeadline(event.date, event.end);
+  if (event.start && event.end && event.end <= event.start)
     throw new Error("Окончание должно быть позже начала в тот же день.");
 }
 export function loadEvents(storage: Pick<Storage, "getItem">): FixedEvent[] {
@@ -46,15 +51,30 @@ export function saveEvents(
   storage.setItem(EVENTS_KEY, JSON.stringify({ version: 1, events }));
 }
 export function occursOn(event: FixedEvent, day: string) {
-  return (
-    event.date === day ||
-    (event.weekly &&
-      day >= event.date &&
+  if (day < event.date) return false;
+  if (event.yearly) return day.slice(5) === event.date.slice(5);
+  if (event.weekly)
+    return (
       new Date(`${day}T12:00`).getDay() ===
-        new Date(`${event.date}T12:00`).getDay())
-  );
+      new Date(`${event.date}T12:00`).getDay()
+    );
+  return day === event.date;
+}
+export function eventTimeLabel(event: FixedEvent) {
+  if (event.start && event.end) return `${event.start} – ${event.end}`;
+  if (event.start) return `с ${event.start}`;
+  if (event.end) return `до ${event.end}`;
+  return "";
+}
+function shareOccurrence(a: FixedEvent, b: FixedEvent) {
+  if (!a.weekly && !a.yearly) return occursOn(b, a.date);
+  if (!b.weekly && !b.yearly) return occursOn(a, b.date);
+  // An annual date eventually falls on every weekday, including February 29.
+  if (a.weekly !== b.weekly) return true;
+  return occursOn(a, b.date) || occursOn(b, a.date);
 }
 export function eventInterval(event: FixedEvent, day: string) {
+  if (!event.start || !event.end || !occursOn(event, day)) return null;
   return {
     start: new Date(`${day}T${event.start}`).getTime(),
     end: new Date(`${day}T${event.end}`).getTime(),
@@ -90,10 +110,7 @@ export function assertFree(
     if (
       events.some((event) => {
         const interval = eventInterval(event, day);
-        return (
-          occursOn(event, day) &&
-          overlaps(start, end, interval.start, interval.end)
-        );
+        return interval && overlaps(start, end, interval.start, interval.end);
       })
     )
       throw new Error(
@@ -156,6 +173,7 @@ export function assertEventFree(
   others: FixedEvent[],
 ) {
   validateEvent(event);
+  if (!event.start || !event.end) return;
   // Task blocks are finite; check each occurrence they can overlap, including midnight crossings.
   for (const task of tasks)
     for (const block of task.schedule_blocks) {
@@ -165,7 +183,7 @@ export function assertEventFree(
         const day = localDay(cursor);
         const interval = eventInterval(event, day);
         if (
-          occursOn(event, day) &&
+          interval &&
           overlaps(
             interval.start,
             interval.end,
@@ -180,17 +198,10 @@ export function assertEventFree(
       }
     }
   for (const other of others) {
-    const day =
-      event.weekly && other.weekly
-        ? event.date > other.date
-          ? event.date
-          : other.date
-        : event.weekly
-          ? other.date
-          : event.date;
     if (
-      occursOn(event, day) &&
-      occursOn(other, day) &&
+      other.start &&
+      other.end &&
+      shareOccurrence(event, other) &&
       event.start < other.end &&
       other.start < event.end
     )

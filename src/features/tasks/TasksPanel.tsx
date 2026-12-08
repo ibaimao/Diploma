@@ -19,6 +19,8 @@ export function TasksPanel({ store }: { store: ReturnType<typeof useTasks> }) {
   const [editor, setEditor] = useState<Task | "new" | null>(null);
   const { tasks, error, ready, change, reload } = store;
   const { daily, overdue, completed } = selectTasks(tasks, day, now);
+  const allComplete =
+    ready && completed.length > 0 && daily.length === 0 && overdue.length === 0;
   const renderTask = (task: Task, late: boolean) => (
     <TaskCard
       key={task.id}
@@ -31,7 +33,9 @@ export function TasksPanel({ store }: { store: ReturnType<typeof useTasks> }) {
   return (
     <section className="tasks-content" aria-labelledby="tasks-title">
       <header className="tasks-header">
-        <h1 id="tasks-title">Задачи на день</h1>
+        <h1 id="tasks-title">
+          <span>Задачи на день</span>
+        </h1>
         <button
           type="button"
           className="add-task-button"
@@ -60,14 +64,11 @@ export function TasksPanel({ store }: { store: ReturnType<typeof useTasks> }) {
           {ready && daily.length + overdue.length + completed.length === 0 && (
             <p className="task-empty">На сегодня задач нет</p>
           )}
-          {ready &&
-            completed.length > 0 &&
-            daily.length === 0 &&
-            overdue.length === 0 && (
-              <p className="all-complete" role="status">
-                Ура! Все задачи выполнены!
-              </p>
-            )}
+          {allComplete && (
+            <p className="all-complete" role="status">
+              Ура! Все задачи выполнены!
+            </p>
+          )}
           {overdue.length > 0 && (
             <>
               <h2 className="group-heading overdue-heading" id="overdue-title">
@@ -80,13 +81,19 @@ export function TasksPanel({ store }: { store: ReturnType<typeof useTasks> }) {
           )}
           {completed.length > 0 && (
             <>
-              <h2
-                className="group-heading completed-heading"
-                id="completed-title"
+              {!allComplete && (
+                <h2
+                  className="group-heading completed-heading"
+                  id="completed-title"
+                >
+                  Выполненные задачи
+                </h2>
+              )}
+              <ul
+                className="task-list"
+                aria-labelledby={allComplete ? undefined : "completed-title"}
+                aria-label={allComplete ? "Выполненные задачи" : undefined}
               >
-                Выполненные задачи
-              </h2>
-              <ul className="task-list" aria-labelledby="completed-title">
                 {completed.map((task) => renderTask(task, false))}
               </ul>
             </>

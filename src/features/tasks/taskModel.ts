@@ -119,7 +119,7 @@ export function selectTasks(tasks: Task[], day: string, now: Date) {
   return {
     daily: sorted.filter(
       (task) =>
-        task.planned_date === day && !task.completed && !isOverdue(task, now),
+        task.planned_date !== null && task.planned_date <= day && !task.completed && !isOverdue(task, now),
     ),
     overdue: sorted.filter((task) => isOverdue(task, now)),
     completed: sorted.filter(

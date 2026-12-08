@@ -3,7 +3,7 @@ import { Plus, X } from "lucide-react";
 import { TaskCard } from "../tasks/TaskCard";
 import { isOverdue } from "../tasks/taskModel";
 import type { Task } from "../tasks/types";
-import type { FixedEvent } from "./scheduling";
+import { eventTimeLabel, type FixedEvent } from "./scheduling";
 
 interface Props {
   day: string;
@@ -78,7 +78,7 @@ export function DaySchedule(props: Props) {
           key={event.id}
           onClick={() => props.onEvent(event)}
         >
-          {event.start} – {event.end} · {event.title}
+          {[eventTimeLabel(event), event.title].filter(Boolean).join(" · ")}
         </button>
       ))}
     </section>

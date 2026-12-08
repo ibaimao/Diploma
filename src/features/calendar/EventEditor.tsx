@@ -14,6 +14,9 @@ export function EventEditor({
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [repeat, setRepeat] = useState(
+    event?.weekly ? "weekly" : event?.yearly ? "yearly" : "",
+  );
   const [error, setError] = useState("");
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
@@ -45,7 +48,8 @@ export function EventEditor({
               date: String(data.get("date")),
               start: String(data.get("start")),
               end: String(data.get("end")),
-              weekly: data.get("weekly") === "on",
+              weekly: repeat === "weekly",
+              yearly: repeat === "yearly",
             });
             onClose();
           } catch (cause) {
@@ -69,22 +73,31 @@ export function EventEditor({
         </label>
         <label>
           Начало
-          <input
-            name="start"
-            type="time"
-            required
-            defaultValue={event?.start}
-          />
+          <input name="start" type="time" defaultValue={event?.start} />
         </label>
         <label>
           Окончание
-          <input name="end" type="time" required defaultValue={event?.end} />
+          <input name="end" type="time" defaultValue={event?.end} />
         </label>
         <label className="editor-toggle">
-          <input type="checkbox" name="weekly" defaultChecked={event?.weekly} />
+          <input
+            type="checkbox"
+            name="weekly"
+            checked={repeat === "weekly"}
+            onChange={(e) => setRepeat(e.target.checked ? "weekly" : "")}
+          />
           Повторять еженедельно
         </label>
-        {event?.weekly && (
+        <label className="editor-toggle">
+          <input
+            type="checkbox"
+            name="yearly"
+            checked={repeat === "yearly"}
+            onChange={(e) => setRepeat(e.target.checked ? "yearly" : "")}
+          />
+          Повторять ежегодно
+        </label>
+        {(event?.weekly || event?.yearly) && (
           <p>Изменение или удаление относится ко всей серии.</p>
         )}
         <div className="editor-actions">

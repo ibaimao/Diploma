@@ -19,6 +19,31 @@ await page.getByRole("button", { name: "Календарь", exact: true }).clic
 await page
   .getByRole("button", { name: "Добавить задачу", exact: true })
   .click();
+for (const width of [320, 1440]) {
+  await page.setViewportSize({ width, height: 900 });
+  const choices = await page
+    .locator(".planning-method label")
+    .evaluateAll((labels) =>
+      labels.map((label) => {
+        const input = label.querySelector("input").getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(label.lastChild);
+        const text = range.getBoundingClientRect();
+        if (
+          input.right > text.left ||
+          Math.abs(input.y + input.height / 2 - text.y - text.height / 2) > 2
+        )
+          throw new Error("Planning option is not vertically aligned");
+        return { x: input.x, y: input.y, bottom: input.bottom, textX: text.x };
+      }),
+    );
+  assert.equal(choices.length, 2);
+  assert(
+    choices[1].y >= choices[0].bottom &&
+      choices[1].x === choices[0].x &&
+      choices[1].textX === choices[0].textX,
+  );
+}
 await page.locator("[name=title]").fill("Проверка размещения");
 await page
   .getByRole("switch", { name: "Добавить время выполнения", exact: true })
@@ -99,6 +124,33 @@ await page.locator("[name=end]").fill("15:00");
 await page.locator("[name=weekly]").check();
 await page.getByRole("button", { name: "Сохранить", exact: true }).click();
 await page.getByRole("button", { name: "Месяц", exact: true }).click();
+await page.getByRole("button", { name: "Добавить событие" }).click();
+await page.locator('[name="title"]').fill("Годовщина");
+const annualDate = day.slice(0, 8) + "15";
+await page.locator('[name="date"]').fill(annualDate);
+await page.getByLabel("Повторять ежегодно").check();
+await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+const anniversary = page.locator(".fc-event").filter({ hasText: "Годовщина" });
+await anniversary.waitFor();
+const originalDay = await anniversary
+  .locator("xpath=ancestor::td[@data-date][1]")
+  .getAttribute("data-date");
+assert.equal(originalDay, annualDate);
+// Read the saved series again before navigating to its next anniversary.
+await page.reload();
+await page.getByRole("button", { name: "Календарь", exact: true }).click();
+await page.getByRole("button", { name: "Месяц", exact: true }).click();
+for (let month = 0; month < 12; month++)
+  await page.getByRole("button", { name: "Следующий период" }).click();
+const nextDay = Number(annualDate.slice(0, 4)) + 1 + annualDate.slice(4);
+const nextCell = page.locator(`.fc-daygrid-day[data-date="${nextDay}"]`);
+await nextCell.getByText("Годовщина", { exact: true }).waitFor();
+await nextCell.locator(".fc-daygrid-day-number").click();
+await schedule
+  .getByRole("button", { name: "Годовщина", exact: true })
+  .waitFor();
+await schedule.getByRole("button", { name: "Закрыть расписание дня" }).click();
+await page.getByRole("button", { name: "Сегодня", exact: true }).click();
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(300);
 await page.screenshot({ path: "work/calendar-mobile.png" });
@@ -113,6 +165,17 @@ for (const width of [320, 390, 760, 1118, 1440]) {
   for (const mode of ["Месяц", "Неделя"]) {
     await page.getByRole("button", { name: mode, exact: true }).click();
     const cell = page.locator(`.fc-daygrid-day[data-date="${day}"]`);
+    const trigger =
+      mode === "Неделя"
+        ? page.locator(`th[data-date="${day}"] [data-navlink]`)
+        : cell.locator(".fc-daygrid-day-number");
+    await trigger.scrollIntoViewIfNeeded();
+    const layout = () =>
+      page.locator(".calendar-paper").evaluate((e) => {
+        const box = e.querySelector(".fc").getBoundingClientRect();
+        return [e.scrollTop, box.x, box.y, box.width, box.height];
+      });
+    const before = await layout();
     if (mode === "Неделя") {
       assert.equal(await page.locator("th.fc-col-header-cell").count(), 7);
       await page.locator(`th[data-date="${day}"] [data-navlink]`).click();
@@ -120,6 +183,17 @@ for (const width of [320, 390, 760, 1118, 1440]) {
       await cell.locator(".fc-daygrid-day-number").click();
     }
     await schedule.waitFor();
+    assert.deepEqual(await layout(), before);
+    assert(
+      await schedule.evaluate((e) => {
+        const { x, y, width, height } = e.getBoundingClientRect();
+        return [0.25, 0.5, 0.75].every((fraction) =>
+          e.contains(
+            document.elementFromPoint(x + width / 2, y + height * fraction),
+          ),
+        );
+      }),
+    );
     assert.equal(await completeInDay.getAttribute("aria-pressed"), "true");
     const panel = await schedule.boundingBox();
     const frame = await page.locator(".calendar-frame").boundingBox();
@@ -131,6 +205,7 @@ for (const width of [320, 390, 760, 1118, 1440]) {
     await schedule
       .getByRole("button", { name: "Закрыть расписание дня" })
       .click();
+    assert.deepEqual(await layout(), before);
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -139,6 +214,7 @@ for (const width of [320, 390, 760, 1118, 1440]) {
     );
   }
   let position;
+  let referenceRatio;
   for (const tab of [
     "Задачи на день",
     "Календарь",
@@ -152,6 +228,16 @@ for (const width of [320, 390, 760, 1118, 1440]) {
       .click();
     const header = page.locator(".tasks-header h1");
     const box = await header.boundingBox();
+    const ratio = await header.evaluate((e) => {
+      const range = document.createRange();
+      range.selectNodeContents(e.querySelector("span"));
+      return e.clientWidth / range.getBoundingClientRect().width;
+    });
+    referenceRatio ??= ratio;
+    assert(
+      Math.abs(ratio - referenceRatio) < 0.04,
+      `Title proportions on ${tab} at ${width}px: ${ratio} / ${referenceRatio}`,
+    );
     const center = box.y + box.height / 2;
     if (position) {
       assert(

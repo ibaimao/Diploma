@@ -10,7 +10,7 @@ export function FeaturePlaceholder({
   return (
     <section className="tasks-content" aria-labelledby="feature-title">
       <header className="tasks-header">
-        <h1 id="feature-title">{title}</h1>
+        <h1 id="feature-title"><span>{title}</span></h1>
       </header>
       <div className="paper-frame feature-placeholder" aria-label={description}>
         <p className="sr-only">{description}</p>

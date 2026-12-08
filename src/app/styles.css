@@ -112,14 +112,18 @@ p {
   gap: 12px;
 }
 .tasks-header h1 {
-  min-width: 27.7cqw;
-  padding: 0.6cqw 1.5cqw;
+  display: grid;
+  grid-template-columns: .08fr 1fr .31fr;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.6cqw 0;
   border-radius: 3cqw;
   background: #8eb4de;
   font-size: 2.4cqw;
   line-height: 1.1;
   text-transform: uppercase;
 }
+.tasks-header h1 span { grid-column: 2; }
 .add-task-button {
   display: grid;
   place-items: center;
@@ -354,8 +358,8 @@ p {
     inset: 0 4cqw auto;
   }
   .tasks-header h1 {
-    min-width: 57cqw;
-    padding: 1.5cqw 4cqw;
+    grid-template-columns: .09fr 1fr .19fr;
+    padding: 1.5cqw 0;
     border-radius: 6cqw;
     font-size: 5.3cqw;
   }
@@ -483,8 +487,10 @@ button.task-checkbox { border: 0; padding: 0; }
 .task-dialog form { display: grid; gap: 14px; }
 .task-dialog h2 { font-size: 26px; }
 .task-dialog label { display: grid; gap: 4px; min-width: 0; }
-.task-dialog input:not([type="checkbox"]) { width: 100%; min-width: 0; font: inherit; padding: 8px; color: #486d8b; background: #fffdf4; border: 1px solid #aecbed; border-radius: 10px; }
+.task-dialog input:not([type="checkbox"], [type="radio"]) { width: 100%; min-width: 0; font: inherit; padding: 8px; color: #486d8b; background: #fffdf4; border: 1px solid #aecbed; border-radius: 10px; }
 .task-dialog fieldset { border: 1px solid #aecbed; border-radius: 12px; min-width: 0; padding: 10px; }
+.planning-method label { display: flex; align-items: center; gap: 8px; padding-block: 4px; }
+.planning-method input { flex: none; margin: 0; }
 .duration-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .editor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .task-dialog [role="alert"] { color: #a6382b; }
@@ -540,6 +546,7 @@ button.task-checkbox { border: 0; padding: 0; }
 .calendar-modes button[aria-pressed="true"] { background: #8eb4de; color: white; }
 .calendar-frame { --calendar-inset: 1.5cqw 1.1cqw; padding: var(--calendar-inset); }
 .calendar-paper {
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: clamp(4px, .6cqw, 10px);
@@ -622,10 +629,19 @@ button.task-checkbox { border: 0; padding: 0; }
 .unscheduled { display: grid; gap: 4px; }
 .unscheduled h2 { font-size: 1em; }
 .calendar-frame [role="alert"] { color: #a6382b; }
-.day-schedule {
+.day-overlay {
   position: absolute;
-  inset: var(--calendar-inset);
-  padding: 1cqw;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  padding: var(--calendar-inset);
+  background: rgb(78 65 47 / 22%);
+}
+.day-schedule {
+  position: relative;
+  border-radius: clamp(14px, 2cqw, 28px);
+  box-shadow: 0 3px 12px #65564035;
+  padding: clamp(12px, 1.4cqw, 24px);
   background: #fcf8ee;
   overflow-wrap: anywhere;
 }
