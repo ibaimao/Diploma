@@ -2,14 +2,21 @@ import { Check } from "lucide-react";
 import { priorityColors } from "./taskModel";
 import type { Task } from "./types";
 
+const clock = new Intl.DateTimeFormat("ru-RU", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 export function TaskCard({
   task,
   overdue,
+  showIntervals = false,
   onEdit,
   onToggle,
 }: {
   task: Task;
   overdue: boolean;
+  showIntervals?: boolean;
   onEdit: () => void;
   onToggle: () => void;
 }) {
@@ -27,6 +34,13 @@ export function TaskCard({
         >
           {task.title}
         </button>
+        {showIntervals &&
+          task.schedule_blocks.map((block) => (
+            <small className="scheduled-interval" key={block.id}>
+              {clock.format(new Date(block.starts_at))} –{" "}
+              {clock.format(new Date(block.ends_at))}
+            </small>
+          ))}
       </h3>
       {deadline && (
         <span

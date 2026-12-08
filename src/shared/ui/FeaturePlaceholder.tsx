@@ -9,10 +9,10 @@ export function FeaturePlaceholder({
 }: FeaturePlaceholderProps) {
   return (
     <section className="tasks-content" aria-labelledby="feature-title">
-      <div className="panel-heading">
+      <header className="tasks-header">
         <h1 id="feature-title">{title}</h1>
-      </div>
-      <div className="tasks-paper feature-placeholder" aria-label={description}>
+      </header>
+      <div className="paper-frame feature-placeholder" aria-label={description}>
         <p className="sr-only">{description}</p>
       </div>
     </section>

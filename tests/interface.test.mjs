@@ -772,7 +772,7 @@ let scheduling;
 
 test("Calendar switches week/month, navigates periods and keeps the selected date", async () => {
   await click("Календарь");
-  assert.ok(container.querySelector(".fc-timeGridWeek-view"));
+  assert.ok(container.querySelector(".fc-dayGridWeek-view"));
   await click("Следующий период");
   const week = container.querySelector(".fc-day[data-date]").dataset.date;
   await click("Месяц");
@@ -782,6 +782,16 @@ test("Calendar switches week/month, navigates periods and keeps the selected dat
     container.querySelector(".fc-day[data-date]").dataset.date,
     week,
   );
+  await click("Месяц");
+  const monthTitle = () => container.querySelector(".calendar-dates h2").textContent;
+  const initialMonth = monthTitle();
+  await click("Следующий период");
+  assert.notEqual(monthTitle(), initialMonth);
+  await click("Предыдущий период");
+  assert.equal(monthTitle(), initialMonth);
+  await click("Неделя");
+  await click("Следующий период");
+  await click("Следующий период");
   await click("Сегодня");
   assert.ok(container.querySelector(".fc-day-today"));
 });
@@ -1039,4 +1049,35 @@ test("Editing date-only placement cannot bypass the deadline", () => {
     /после дедлайна/,
   );
   assert.equal(task.planned_date, "2027-11-20");
+});
+
+test("Both grids order task titles by deadline on the planned date", async () => {
+  const day = today();
+  await seed([
+    model.createTask(input({ title: "Без срока" })),
+    model.createTask(input({ title: "Вечер", deadline: dates.exactDeadline(day, "19:00") })),
+    model.createTask(input({ title: "Утро", deadline: dates.exactDeadline(day, "09:00") })),
+  ]);
+  await click("Календарь");
+  for (const mode of ["Неделя", "Месяц"]) {
+    await click(mode);
+    const cell = container.querySelector(`.fc-daygrid-day[data-date="${day}"]`);
+    assert.ok(cell.classList.contains("fc-day-today"));
+    assert.deepEqual(
+      [...cell.querySelectorAll(".fc-event")].map((event) => event.textContent.trim()),
+      ["Утро", "Вечер", "Без срока"],
+    );
+  }
+});
+
+test("The completion message follows the visible day list and keeps completed cards accessible", async () => {
+  const message = () => container.querySelector(".all-complete");
+  assert.equal(message(), null);
+  await add("Доклад");
+  assert.equal(message(), null);
+  await click("Выполнено: Доклад");
+  assert.equal(message().textContent, "Ура! Все задачи выполнены!");
+  assert.ok(container.querySelector('[aria-labelledby="completed-title"] .task-checkbox'));
+  await click("Выполнено: Доклад");
+  assert.equal(message(), null);
 });

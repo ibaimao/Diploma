@@ -107,12 +107,15 @@ export function isOverdue(task: Task, now: Date): boolean {
     deadlineAt(task.deadline) < now.getTime()
   );
 }
-export function selectTasks(tasks: Task[], day: string, now: Date) {
-  const sorted = [...tasks].sort((a, b) => {
+export function sortByDeadline(tasks: Task[]) {
+  return [...tasks].sort((a, b) => {
     const aTime = a.deadline ? deadlineAt(a.deadline) : Infinity;
     const bTime = b.deadline ? deadlineAt(b.deadline) : Infinity;
     return aTime === bTime ? 0 : aTime < bTime ? -1 : 1;
   });
+}
+export function selectTasks(tasks: Task[], day: string, now: Date) {
+  const sorted = sortByDeadline(tasks);
   return {
     daily: sorted.filter(
       (task) =>

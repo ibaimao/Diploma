@@ -42,63 +42,78 @@ export function TasksPanel({ store }: { store: ReturnType<typeof useTasks> }) {
           <Plus aria-hidden="true" />
         </button>
       </header>
-      <div
-        className="tasks-paper"
-        role="region"
-        aria-label="Список задач"
-        tabIndex={0}
-      >
-        {error && (
-          <div className="task-storage-error" role="alert">
-            {error} <button onClick={reload}>Повторить</button>
-          </div>
-        )}
-        <ul className="task-list" aria-label="Задачи на день">
-          {daily.map((task) => renderTask(task, false))}
-        </ul>
-        {ready && daily.length + overdue.length + completed.length === 0 && (
-          <p className="task-empty">На сегодня задач нет</p>
-        )}
-        {overdue.length > 0 && (
-          <>
-            <h2 className="group-heading overdue-heading" id="overdue-title">
-              Просроченные задачи
-            </h2>
-            <ul className="task-list" aria-labelledby="overdue-title">
-              {overdue.map((task) => renderTask(task, true))}
-            </ul>
-          </>
-        )}
-        {completed.length > 0 && (
-          <>
-            <h2 className="group-heading completed-heading" id="completed-title">
-              Выполненные задачи
-            </h2>
-            <ul className="task-list" aria-labelledby="completed-title">
-              {completed.map((task) => renderTask(task, false))}
-            </ul>
-          </>
-        )}
-        {editor === "new" && (
-          <QuickTaskEditor
-            day={day}
-            onClose={() => setEditor(null)}
-            onSave={(input) =>
-              change((current) => [...current, createTask(input)])
-            }
-          />
-        )}
-        {editor !== null && editor !== "new" && (
-          <AdvancedTaskEditor
-            task={editor}
-            day={day}
-            onClose={() => setEditor(null)}
-            onSave={(input) =>
-              change((current) => editTask(current, editor.id, input))
-            }
-            onDelete={() => change((current) => deleteTask(current, editor.id))}
-          />
-        )}
+      <div className="paper-frame">
+        <div
+          className="tasks-paper"
+          role="region"
+          aria-label="Список задач"
+          tabIndex={0}
+        >
+          {error && (
+            <div className="task-storage-error" role="alert">
+              {error} <button onClick={reload}>Повторить</button>
+            </div>
+          )}
+          <ul className="task-list" aria-label="Задачи на день">
+            {daily.map((task) => renderTask(task, false))}
+          </ul>
+          {ready && daily.length + overdue.length + completed.length === 0 && (
+            <p className="task-empty">На сегодня задач нет</p>
+          )}
+          {ready &&
+            completed.length > 0 &&
+            daily.length === 0 &&
+            overdue.length === 0 && (
+              <p className="all-complete" role="status">
+                Ура! Все задачи выполнены!
+              </p>
+            )}
+          {overdue.length > 0 && (
+            <>
+              <h2 className="group-heading overdue-heading" id="overdue-title">
+                Просроченные задачи
+              </h2>
+              <ul className="task-list" aria-labelledby="overdue-title">
+                {overdue.map((task) => renderTask(task, true))}
+              </ul>
+            </>
+          )}
+          {completed.length > 0 && (
+            <>
+              <h2
+                className="group-heading completed-heading"
+                id="completed-title"
+              >
+                Выполненные задачи
+              </h2>
+              <ul className="task-list" aria-labelledby="completed-title">
+                {completed.map((task) => renderTask(task, false))}
+              </ul>
+            </>
+          )}
+          {editor === "new" && (
+            <QuickTaskEditor
+              day={day}
+              onClose={() => setEditor(null)}
+              onSave={(input) =>
+                change((current) => [...current, createTask(input)])
+              }
+            />
+          )}
+          {editor !== null && editor !== "new" && (
+            <AdvancedTaskEditor
+              task={editor}
+              day={day}
+              onClose={() => setEditor(null)}
+              onSave={(input) =>
+                change((current) => editTask(current, editor.id, input))
+              }
+              onDelete={() =>
+                change((current) => deleteTask(current, editor.id))
+              }
+            />
+          )}
+        </div>
       </div>
     </section>
   );

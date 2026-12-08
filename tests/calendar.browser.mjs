@@ -47,16 +47,49 @@ assert.equal(
     Date.parse(tasks[0].schedule_blocks[0].starts_at),
   7200000,
 );
+const schedule = page.getByRole("dialog", { name: "Расписание дня" });
+await schedule.getByText("10:00 – 12:00", { exact: true }).waitFor();
+const completeInDay = schedule.getByRole("button", {
+  name: "Выполнено: Проверка размещения",
+});
+await completeInDay.click();
+assert.equal(await completeInDay.getAttribute("aria-pressed"), "true");
+await schedule.getByRole("button", { name: "Добавить задачу" }).click();
+await page.locator("[name=title]").fill("Задача без времени");
+await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+await schedule
+  .getByRole("button", { name: "Выполнено: Задача без времени" })
+  .click();
+await schedule.getByRole("button", { name: "Добавить задачу" }).click();
+await page.locator("[name=title]").fill("Задача со временем");
+await page.getByRole("switch", { name: "Добавить время выполнения" }).check();
+await page.locator("[name=minutes]").fill("20");
+await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+await schedule.getByLabel("Время начала").fill("10:30");
+await schedule.getByRole("button", { name: "Разместить", exact: true }).click();
+await schedule.getByRole("alert").filter({ hasText: "занято" }).waitFor();
+await schedule.getByLabel("Время начала").fill("12:30");
+await schedule.getByRole("button", { name: "Разместить", exact: true }).click();
+await schedule.getByText("12:30 – 12:50", { exact: true }).waitFor();
+await schedule
+  .getByRole("button", { name: "Выполнено: Задача со временем" })
+  .click();
+await schedule.getByRole("button", { name: "Закрыть расписание дня" }).click();
+await page.getByRole("button", { name: "Задачи на день", exact: true }).click();
+await page.getByText("Ура! Все задачи выполнены!", { exact: true }).waitFor();
 await page.reload();
 await page.getByRole("button", { name: "Календарь", exact: true }).click();
 await page.locator(".fc-event").first().waitFor();
 await page.screenshot({ path: "work/calendar-desktop.png" });
 await page.getByRole("button", { name: "Задачи на день", exact: true }).click();
-await page
-  .getByRole("button", { name: "Выполнено: Проверка размещения", exact: true })
-  .click();
+assert.equal(
+  await page
+    .getByRole("button", { name: "Выполнено: Проверка размещения" })
+    .getAttribute("aria-pressed"),
+  "true",
+);
 await page.getByRole("button", { name: "Календарь", exact: true }).click();
-await page.locator(".calendar-completed").waitFor();
+assert.equal(await page.locator(".calendar-completed").count(), 3);
 await page
   .getByRole("button", { name: "Добавить событие", exact: true })
   .click();
@@ -74,16 +107,106 @@ console.log(
     .locator(".fc")
     .evaluate((e) => ({ width: e.clientWidth, scroll: e.scrollWidth })),
 );
-for (const width of [320, 390, 760, 1440]) {
+for (const width of [320, 390, 760, 1118, 1440]) {
   await page.setViewportSize({ width, height: 844 });
-  assert.equal(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    true,
-  );
-  const nav = await page.locator(".navigation").boundingBox();
-  assert(nav.y + nav.height <= 844);
+  await page.getByRole("button", { name: "Календарь", exact: true }).click();
+  for (const mode of ["Месяц", "Неделя"]) {
+    await page.getByRole("button", { name: mode, exact: true }).click();
+    const cell = page.locator(`.fc-daygrid-day[data-date="${day}"]`);
+    if (mode === "Неделя") {
+      assert.equal(await page.locator("th.fc-col-header-cell").count(), 7);
+      await page.locator(`th[data-date="${day}"] [data-navlink]`).click();
+    } else {
+      await cell.locator(".fc-daygrid-day-number").click();
+    }
+    await schedule.waitFor();
+    assert.equal(await completeInDay.getAttribute("aria-pressed"), "true");
+    const panel = await schedule.boundingBox();
+    const frame = await page.locator(".calendar-frame").boundingBox();
+    assert(
+      panel.x >= frame.x &&
+        panel.y > frame.y &&
+        panel.x + panel.width <= frame.x + frame.width + 1,
+    );
+    await schedule
+      .getByRole("button", { name: "Закрыть расписание дня" })
+      .click();
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+  }
+  let position;
+  for (const tab of [
+    "Задачи на день",
+    "Календарь",
+    "Таймер Pomodoro",
+    "Задания за монетки",
+    "Магазин предметов",
+  ]) {
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: tab, exact: true })
+      .click();
+    const header = page.locator(".tasks-header h1");
+    const box = await header.boundingBox();
+    const center = box.y + box.height / 2;
+    if (position) {
+      assert(
+        Math.abs(box.x - position.x) < 1 &&
+          Math.abs(center - position.center) < 1,
+      );
+    }
+    position = { x: box.x, center };
+    assert(await header.evaluate((e) => e.scrollWidth <= e.clientWidth));
+    assert.equal(
+      await page
+        .locator('nav [aria-current="page"]')
+        .evaluate((e) => getComputedStyle(e).backgroundColor),
+      "rgb(255, 232, 174)",
+    );
+  }
+}
+await page.evaluate(() => {
+  const key = "study-planner.tasks.v2";
+  const data = JSON.parse(localStorage.getItem(key));
+  const task = data.tasks[0];
+  for (let i = 0; i < 80; i++) {
+    data.tasks.push({
+      ...task,
+      id: "scroll-" + i,
+      title: "Карточка " + i,
+      schedule_blocks: [],
+    });
+  }
+  localStorage.setItem(key, JSON.stringify(data));
+});
+await page.reload();
+for (const width of [320, 1440]) {
+  await page.setViewportSize({ width, height: 740 });
+  for (const tab of ["Задачи на день", "Календарь"]) {
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: tab, exact: true })
+      .click();
+    const surface = page.locator(".tasks-paper");
+    assert(
+      await surface.evaluate((e) => {
+        const area = e.getBoundingClientRect();
+        const bounds = e.parentElement.getBoundingClientRect();
+        e.scrollTop = e.scrollHeight;
+        return (
+          area.top > bounds.top &&
+          area.bottom < bounds.bottom &&
+          e.scrollTop > 0 &&
+          e.scrollWidth <= e.clientWidth + 1
+        );
+      }),
+      `${tab} should scroll inside the panel at ${width}px`,
+    );
+  }
 }
 assert.deepEqual(errors, []);
 console.log(
