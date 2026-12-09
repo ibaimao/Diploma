@@ -12,7 +12,7 @@ interface Props {
   canAdd: boolean;
   onClose: () => void;
   onAdd: () => void;
-  onEdit: (task: Task) => void;
+  onOpen: (task: Task) => void;
   onToggle: (task: Task) => void;
   onEvent: (event: FixedEvent) => void;
   children: ReactNode;
@@ -67,7 +67,7 @@ export function DaySchedule(props: Props) {
             showIntervals
             overdue={isOverdue(task, new Date())}
             onToggle={() => props.onToggle(task)}
-            onEdit={() => props.onEdit(task)}
+            onOpen={() => props.onOpen(task)}
           />
         ))}
       </ul>

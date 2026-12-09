@@ -7,19 +7,13 @@ import ruLocale from "@fullcalendar/core/locales/ru";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { calendarEntries } from "./calendarEntries";
 import { DaySchedule } from "./DaySchedule";
-import { AdvancedTaskEditor } from "../tasks/TaskEditor";
-import {
-  createTask,
-  deleteTask,
-  editTask,
-  toggleTask,
-  sortByDeadline,
-} from "../tasks/taskModel";
+import { AdvancedTaskEditor, type PlanningMode } from "../tasks/TaskEditor";
+import { createTask, toggleTask, sortByDeadline } from "../tasks/taskModel";
 import type { Task } from "../tasks/types";
 import type { useTasks } from "../tasks/useTasks";
 import { localDay, localDateTime } from "../../shared/time";
 import {
-  assistedPlanning,
+  suggestSlot,
   assertEventFree,
   EVENTS_KEY,
   loadEvents,
@@ -31,11 +25,21 @@ import type { FixedEvent } from "./scheduling";
 import { createTaskRepository } from "../tasks/taskStorage";
 import { EventEditor } from "./EventEditor";
 
+export interface Placement {
+  id: string;
+  mode: PlanningMode;
+  chooseDay?: boolean;
+}
+
 export function CalendarPanel({
   store,
-  onStartWork,
+  onOpen,
+  placement,
+  setPlacement,
 }: {
-  onStartWork: (id: string) => void;
+  onOpen: (task: Task) => void;
+  placement: Placement | null;
+  setPlacement: (next: Placement | null) => void;
   store: ReturnType<typeof useTasks>;
 }) {
   const calendar = useRef<FullCalendar>(null);
@@ -47,16 +51,27 @@ export function CalendarPanel({
   const [selectedDay, setSelectedDay] = useState(localDay(new Date()));
   const [title, setTitle] = useState("");
   const [currentPeriod, setCurrentPeriod] = useState(true);
-  const [editor, setEditor] = useState<Task | "new" | null>(null);
+  const [adding, setAdding] = useState(false);
   const [eventEditor, setEventEditor] = useState<FixedEvent | "new" | null>(
     null,
   );
-  const [pendingId, setPendingId] = useState<string | null>(null);
+  const pendingId = placement?.id;
+  useEffect(() => {
+    if (placement?.chooseDay) {
+      setDayOpen(false);
+      setNotice("");
+    }
+  }, [placement]);
   const [notice, setNotice] = useState("");
   const [events, setEvents] = useState<FixedEvent[]>([]);
   const [eventsReady, setEventsReady] = useState(false);
   const [eventError, setEventError] = useState("");
   const pending = store.tasks.find((task) => task.id === pendingId);
+  const assisted = placement?.mode === "assisted";
+  const slot =
+    pending && dayOpen && assisted
+      ? suggestSlot(pending, selectedDay, store.tasks, events, new Date())
+      : null;
   function reloadEvents() {
     try {
       setEvents(loadEvents(window.localStorage));
@@ -101,7 +116,7 @@ export function CalendarPanel({
       placeTask(current, id, day, time, loadEvents(window.localStorage)),
     );
     if (ok) {
-      setPendingId(null);
+      setPlacement(null);
       setNotice("");
     }
     return ok;
@@ -121,11 +136,15 @@ export function CalendarPanel({
     <>
       {pending && (
         <div className="placement-banner" role="status">
-          {choosingTime ? "Выберите время начала" : "Выберите день"} для задачи «
-          {pending.title}»
+          {choosingTime
+            ? assisted
+              ? "Подбор времени"
+              : "Выберите время начала"
+            : "Выберите день"}{" "}
+          для задачи «{pending.title}»
           <button
             onClick={() => {
-              setPendingId(null);
+              setPlacement(null);
               setNotice("");
             }}
           >
@@ -172,7 +191,7 @@ export function CalendarPanel({
           <div className="calendar-toolbar">
             <button
               disabled={!store.ready || !eventsReady}
-              onClick={() => setEditor("new")}
+              onClick={() => setAdding(true)}
             >
               <Plus />
               Добавить задачу
@@ -223,15 +242,8 @@ export function CalendarPanel({
                   (task) => task.planned_date === null && task.id !== pendingId,
                 )
                 .map((task) => (
-                  <button
-                    key={task.id}
-                    disabled={!eventsReady}
-                    onClick={() => {
-                      setPendingId(task.id);
-                      setNotice("");
-                    }}
-                  >
-                    {task.title} — разместить
+                  <button key={task.id} onClick={() => onOpen(task)}>
+                    {task.title}
                   </button>
                 ))}
             </div>
@@ -286,7 +298,7 @@ export function CalendarPanel({
               const task = store.tasks.find(
                 (item) => item.id === event.extendedProps.taskId,
               );
-              if (task) setEditor(task);
+              if (task) onOpen(task);
               else
                 setEventEditor(
                   events.find(
@@ -325,16 +337,37 @@ export function CalendarPanel({
               )}
               events={events.filter((event) => occursOn(event, selectedDay))}
               canAdd={store.ready && eventsReady && !pending}
-              onAdd={() => setEditor("new")}
+              onAdd={() => setAdding(true)}
               onClose={closeDay}
-              onEdit={setEditor}
+              onOpen={onOpen}
               onToggle={(task) =>
                 store.change((current) => toggleTask(current, task.id))
               }
               onEvent={setEventEditor}
             >
               {feedback(true)}
-              {pending && pending.estimated_minutes !== null && (
+              {pending && assisted && (
+                <div className="time-placement">
+                  {slot ? (
+                    <>
+                      <span>
+                        Свободное время: {slot.start} – {slot.end}
+                      </span>
+                      <button
+                        onClick={() =>
+                          place(pending.id, selectedDay, slot.start)
+                        }
+                      >
+                        Подтвердить время
+                      </button>
+                    </>
+                  ) : (
+                    <p>На этот день подходящего интервала нет.</p>
+                  )}
+                  <button onClick={closeDay}>Выбрать другой день</button>
+                </div>
+              )}
+              {pending && !assisted && pending.estimated_minutes !== null && (
                 <>
                   <form
                     className="time-placement"
@@ -385,77 +418,34 @@ export function CalendarPanel({
           </div>
         )}
       </div>
-      {editor !== null && (
+      {adding && (
         <AdvancedTaskEditor
-          task={editor === "new" ? undefined : editor}
-          planning={editor === "new"}
+          planning
           day={selectedDay}
-          onClose={() => setEditor(null)}
-          onPlanningMode={(mode) => {
-            if (mode === "assisted") setNotice(assistedPlanning.message);
-          }}
-          onSave={(input) => {
-            if (editor === "new") {
-              const task = createTask({ ...input, planned_date: null });
-              const placeOnOpenDay = dayOpen && task.estimated_minutes === null;
-              const ok = store.change((current) => {
-                const next = [...current, task];
-                return placeOnOpenDay
-                  ? placeTask(
-                      next,
-                      task.id,
-                      selectedDay,
-                      null,
-                      loadEvents(window.localStorage),
-                    )
-                  : next;
-              });
-              if (ok) {
-                setPendingId(placeOnOpenDay ? null : task.id);
-                setNotice("");
-              }
-              return ok;
+          onClose={() => setAdding(false)}
+          onSave={(input, mode) => {
+            const task = createTask({ ...input, planned_date: null });
+            const placeOnOpenDay = dayOpen && task.estimated_minutes === null;
+            const ok = store.change((current) => {
+              const next = [...current, task];
+              return placeOnOpenDay
+                ? placeTask(
+                    next,
+                    task.id,
+                    selectedDay,
+                    null,
+                    loadEvents(window.localStorage),
+                  )
+                : next;
+            });
+            if (ok) {
+              setPlacement(placeOnOpenDay ? null : { id: task.id, mode });
+              setNotice("");
             }
-            return store.change((current) =>
-              editTask(current, editor.id, input),
-            );
+            return ok;
           }}
-          extraActions={
-            editor === "new" ? undefined : (
-              <>
-                {!editor.completed && <button type="button" onClick={() => onStartWork(editor.id)}>Начать работу</button>}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDayOpen(false);
-                    setPendingId(editor.id);
-                    setEditor(null);
-                  }}
-                >
-                  Разместить заново
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (
-                      store.change((current) => toggleTask(current, editor.id))
-                    )
-                      setEditor(null);
-                  }}
-                >
-                  {editor.completed ? "Вернуть в работу" : "Выполнить задачу"}
-                </button>
-              </>
-            )
-          }
-          onDelete={
-            editor === "new"
-              ? undefined
-              : () => store.change((current) => deleteTask(current, editor.id))
-          }
         />
       )}
-
       {eventEditor !== null && (
         <EventEditor
           event={eventEditor === "new" ? undefined : eventEditor}

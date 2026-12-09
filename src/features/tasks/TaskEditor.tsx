@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import { X } from "lucide-react";
 import type { Task, TaskDeadline, TaskInput, TaskPriority } from "./types";
-import { validateInput } from "./taskModel";
+import { titleCharacters, titleLimit, validateInput } from "./taskModel";
 import { exactDeadline } from "./taskDates";
 import { localDay, localDateTime } from "../../shared/time";
 
+export type PlanningMode = "manual" | "assisted";
 interface EditorProps {
   task?: Task;
-  extraActions?: ReactNode;
+  onReschedule?: (input: TaskInput, mode: PlanningMode) => boolean;
   planning?: boolean;
-  onPlanningMode?: (mode: "manual" | "assisted") => void;
+
   day: string;
-  onSave: (input: TaskInput) => boolean;
+  onSave: (input: TaskInput, mode: PlanningMode) => boolean;
   onDelete?: () => boolean;
   onClose: () => void;
 }
@@ -25,9 +26,9 @@ export function AdvancedTaskEditor(props: EditorProps) {
 }
 function TaskEditor({
   task,
-  extraActions,
+  onReschedule,
   planning,
-  onPlanningMode,
+
   day,
   mode,
   onSave,
@@ -39,6 +40,10 @@ function TaskEditor({
     "manual",
   );
   const [error, setError] = useState("");
+  const [title, setTitle] = useState(task?.title ?? "");
+  const titleLength = titleCharacters(title).length;
+  const [withNote, setWithNote] = useState(Boolean(task?.note));
+  const [note, setNote] = useState(task?.note ?? "");
   const [deleting, setDeleting] = useState(false);
   const [withDuration, setWithDuration] = useState(
     task?.estimated_minutes != null,
@@ -92,19 +97,41 @@ function TaskEditor({
             ? exactDeadline(date, String(fields.get("deadline_time")))
             : { kind: "date", date };
       }
-      const input = validateInput({
-        title: String(fields.get("title")),
-        category: String(fields.get("category")),
-        planned_date: plannedDate,
-        estimated_minutes: duration,
-        deadline,
-        priority:
-          mode === "quick"
-            ? "none"
-            : (String(fields.get("priority")) as TaskPriority),
-      });
-      if (onSave(input)) {
-        onPlanningMode?.(planningMode);
+      const input = validateInput(
+        {
+          title: String(fields.get("title")),
+          category: String(fields.get("category")),
+          planned_date: plannedDate || null,
+          note: withNote ? note : undefined,
+          estimated_minutes: duration,
+          deadline,
+          priority:
+            mode === "quick"
+              ? "none"
+              : (String(fields.get("priority")) as TaskPriority),
+        },
+        task?.title,
+      );
+      const action = (
+        (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+      )?.value;
+      const method =
+        action === "manual" || action === "assisted" ? action : planningMode;
+      if (
+        method === "assisted" &&
+        (planning || action === "assisted") &&
+        !duration
+      ) {
+        setWithDuration(true);
+        throw new Error(
+          "Для подбора времени укажите предполагаемую длительность.",
+        );
+      }
+      if (
+        action && onReschedule
+          ? onReschedule(input, method)
+          : onSave(input, method)
+      ) {
         onClose();
       } else
         setError(
@@ -169,9 +196,45 @@ function TaskEditor({
                 name="title"
                 required
                 autoFocus
-                defaultValue={task?.title ?? ""}
+                defaultValue={title}
+                onInput={(event) => {
+                  const field = event.currentTarget;
+                  const characters = titleCharacters(field.value);
+                  // Allow an existing overlong title to be shortened incrementally.
+                  if (
+                    characters.length > titleLimit &&
+                    titleLength <= titleLimit
+                  ) {
+                    field.value = characters.slice(0, titleLimit).join("");
+                  }
+                  setTitle(field.value);
+                }}
+                aria-describedby="task-title-count"
               />
             </label>
+            <small id="task-title-count" className="title-count">
+              {titleLength} / {titleLimit}
+            </small>
+            <label className="editor-toggle">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={withNote}
+                onChange={(e) => setWithNote(e.target.checked)}
+              />
+              Добавить заметку
+            </label>
+            {withNote && (
+              <label>
+                Заметка
+                <textarea
+                  name="note"
+                  rows={3}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </label>
+            )}
             <label>
               Категория (необязательно)
               <input name="category" defaultValue={task?.category ?? ""} />
@@ -180,12 +243,11 @@ function TaskEditor({
               <>
                 {!planning && (
                   <label>
-                    Дата дела
+                    Дата выполнения
                     <input
                       name="planned_date"
                       type="date"
-                      required
-                      defaultValue={task?.planned_date ?? day}
+                      defaultValue={task ? (task.planned_date ?? "") : day}
                     />
                   </label>
                 )}
@@ -252,22 +314,22 @@ function TaskEditor({
                 aria-label={
                   mode === "quick"
                     ? "Выполнить до определённого времени"
-                    : "Добавить дедлайн"
+                    : "Добавить срок выполнения"
                 }
                 checked={withDeadline}
                 onChange={(event) => setWithDeadline(event.target.checked)}
               />
               {mode === "quick"
                 ? "Выполнить до определённого времени"
-                : "Добавить дедлайн"}
+                : "Добавить срок выполнения"}
             </label>
             {withDeadline && (
               <fieldset>
-                <legend>Дедлайн</legend>
+                <legend>Срок выполнения</legend>
                 {mode === "advanced" && (
                   <>
                     <label>
-                      Дата дедлайна
+                      Дата срока выполнения
                       <input
                         name="deadline_date"
                         type="date"
@@ -289,7 +351,7 @@ function TaskEditor({
                 )}
                 {(mode === "quick" || withTime) && (
                   <label>
-                    Время дедлайна
+                    Время срока выполнения
                     <input
                       name="deadline_time"
                       type="time"
@@ -322,16 +384,9 @@ function TaskEditor({
                   />
                   Помочь подобрать время
                 </label>
-                {planningMode === "assisted" && (
-                  <p>
-                    Автоматический подбор появится позже. Сохраните задачу и
-                    разместите её вручную.
-                  </p>
-                )}
               </fieldset>
             )}
             <div className="editor-actions">
-              {extraActions}
               {task && onDelete && (
                 <button
                   type="button"
@@ -347,6 +402,19 @@ function TaskEditor({
                 Сохранить
               </button>
             </div>
+            {task && onReschedule && (
+              <fieldset>
+                <legend>Изменить расписание</legend>
+                <div className="editor-actions">
+                  <button type="submit" value="manual">
+                    Изменить дату выполнения вручную
+                  </button>
+                  <button type="submit" value="assisted">
+                    Помочь подобрать время
+                  </button>
+                </div>
+              </fieldset>
+            )}
           </>
         )}
         {error && <p role="alert">{error}</p>}

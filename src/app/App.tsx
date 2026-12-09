@@ -2,17 +2,43 @@ import { useState } from "react";
 import { Navigation } from "./Navigation";
 import type { Section } from "./Navigation";
 import { TasksPanel } from "../features/tasks/TasksPanel";
-import { CalendarPanel } from "../features/calendar/CalendarPanel";
+import {
+  CalendarPanel,
+  type Placement,
+} from "../features/calendar/CalendarPanel";
 import { useTasks } from "../features/tasks/useTasks";
 import { PomodoroPanel } from "../features/timer/PomodoroPanel";
 import { usePomodoro } from "../features/timer/usePomodoro";
 import { PetRoomPlaceholder } from "../features/pet/PetRoomPlaceholder";
 import { FeaturePlaceholder } from "../shared/ui/FeaturePlaceholder";
 
+import { TaskDetails } from "../features/tasks/TaskDetails";
+import { AdvancedTaskEditor } from "../features/tasks/TaskEditor";
+import { editTask, deleteTask, toggleTask } from "../features/tasks/taskModel";
+import type { Task, TaskInput } from "../features/tasks/types";
+import { localDay } from "../shared/time";
+
 export function App() {
   const pomodoro = usePomodoro();
   const taskStore = useTasks();
   const [section, setSection] = useState<Section>("tasks");
+  const [selection, setSelection] = useState<{
+    id: string;
+    edit: boolean;
+  } | null>(null);
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const task = taskStore.tasks.find((item) => item.id === selection?.id);
+  function navigate(next: Section) {
+    setSelection(null);
+    setPlacement(null);
+    setSection(next);
+  }
+  const open = (item: Task) => setSelection({ id: item.id, edit: false });
+  function save(input: TaskInput) {
+    return (
+      !!task && taskStore.change((current) => editTask(current, task.id, input))
+    );
+  }
   return (
     <div className="app">
       <a className="skip-link" href="#main-content">
@@ -28,33 +54,74 @@ export function App() {
           планировать задачи. В комнате показана иллюстрация кота. Таймер
           Pomodoro помогает чередовать работу и перерывы.
         </p>
-        <Navigation active={section} onSelect={setSection} />
+        <Navigation active={section} onSelect={navigate} />
         <div id="main-content" className="workspace" tabIndex={-1}>
-          {section === "tasks" && <TasksPanel store={taskStore} />}
-          {section === "calendar" && (
-            <CalendarPanel
-              store={taskStore}
-              onStartWork={(id) => {
-                pomodoro.startTask(id);
-                setSection("timer");
-              }}
-            />
-          )}
-          {section === "timer" && (
-            <PomodoroPanel tasks={taskStore.tasks} timer={pomodoro} />
-          )}
-          {section === "rewards" && (
-            <FeaturePlaceholder
-              title="Задания за монетки"
-              description="Раздел пока не реализован. Заданий за монетки и наград пока нет."
-            />
-          )}
-          {section === "shop" && (
-            <FeaturePlaceholder
-              title="Магазин предметов"
-              description="Раздел пока не реализован. Покупки и платежи недоступны."
-            />
-          )}
+          <div
+            className="workspace-view"
+            inert={Boolean(task && !selection?.edit)}
+          >
+            {section === "tasks" && (
+              <TasksPanel store={taskStore} onOpen={open} />
+            )}
+            {section === "calendar" && (
+              <CalendarPanel
+                store={taskStore}
+                placement={placement}
+                setPlacement={setPlacement}
+                onOpen={open}
+              />
+            )}
+            {section === "timer" && (
+              <PomodoroPanel tasks={taskStore.tasks} timer={pomodoro} />
+            )}
+            {section === "rewards" && (
+              <FeaturePlaceholder
+                title="Задания за монетки"
+                description="Раздел пока не реализован. Заданий за монетки и наград пока нет."
+              />
+            )}
+            {section === "shop" && (
+              <FeaturePlaceholder
+                title="Магазин предметов"
+                description="Раздел пока не реализован. Покупки и платежи недоступны."
+              />
+            )}
+          </div>
+          {task &&
+            (selection?.edit ? (
+              <AdvancedTaskEditor
+                task={task}
+                day={localDay(new Date())}
+                onSave={save}
+                onClose={() => setSelection(null)}
+                onDelete={() =>
+                  taskStore.change((current) => deleteTask(current, task.id))
+                }
+                onReschedule={(input, mode) => {
+                  if (!save(input)) return false;
+                  setPlacement({ id: task.id, mode, chooseDay: true });
+                  setSection("calendar");
+                  return true;
+                }}
+              />
+            ) : (
+              <TaskDetails
+                task={task}
+                error={taskStore.error}
+                onClose={() => setSelection(null)}
+                onEdit={() => setSelection({ id: task.id, edit: true })}
+                onStart={() => {
+                  pomodoro.startTask(task.id);
+                  navigate("timer");
+                }}
+                onToggle={() => {
+                  if (
+                    taskStore.change((current) => toggleTask(current, task.id))
+                  )
+                    setSelection(null);
+                }}
+              />
+            ))}
         </div>
         <PetRoomPlaceholder />
       </main>

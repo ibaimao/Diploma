@@ -9,9 +9,33 @@ export const priorityColors: Record<TaskPriority, TaskColor> = {
   low: "sage",
   none: "blue",
 };
-export function validateInput(input: TaskInput): TaskInput {
+export const titleLimit = 120;
+const segmenter = new Intl.Segmenter("ru", { granularity: "grapheme" });
+export function titleCharacters(title: string) {
+  return Array.from(segmenter.segment(title), (part) => part.segment);
+}
+export const priorityLabels = {
+  high: "Высокий",
+  medium: "Средний",
+  low: "Низкий",
+  none: "Без приоритета",
+};
+
+export function validateInput(
+  input: TaskInput,
+  originalTitle?: string,
+): TaskInput {
   if (typeof input.title !== "string" || !input.title.trim())
     throw new Error("Введите название задачи.");
+  if (
+    input.title !== originalTitle &&
+    titleCharacters(input.title).length > titleLimit
+  )
+    throw new Error(
+      `Название задачи должно содержать не более ${titleLimit} символов.`,
+    );
+  if (input.note !== undefined && typeof input.note !== "string")
+    throw new Error("Проверьте текст заметки.");
   if (typeof input.category !== "string")
     throw new Error("Некорректная категория.");
   if (input.planned_date !== null && !isLocalDate(input.planned_date))
@@ -34,9 +58,10 @@ export function validateInput(input: TaskInput): TaskInput {
         ? !isLocalDate(deadline.date)
         : deadline.kind !== "datetime" || !isInstant(deadline.at)))
   )
-    throw new Error("Укажите корректный дедлайн.");
+    throw new Error("Укажите корректный срок выполнения.");
   return {
-    title: input.title.trim(),
+    title: input.title === originalTitle ? originalTitle : input.title.trim(),
+    note: input.note?.trim() || undefined,
     category: input.category.trim(),
     planned_date: input.planned_date,
     estimated_minutes: input.estimated_minutes,
@@ -54,14 +79,13 @@ export function createTask(input: TaskInput, id = crypto.randomUUID()): Task {
   };
 }
 export function editTask(tasks: Task[], id: string, input: TaskInput): Task[] {
-  const clean = validateInput(input);
-  if (!tasks.some((task) => task.id === id))
-    throw new Error("Задача уже удалена. Обновите список.");
+  const previous = tasks.find((task) => task.id === id);
+  if (!previous) throw new Error("Задача уже удалена. Обновите список.");
+  const clean = validateInput(input, previous.title);
   const next = tasks.map((task) =>
     task.id === id ? { ...task, ...clean } : task,
   );
   const task = next.find((task) => task.id === id)!;
-  const previous = tasks.find((task) => task.id === id)!;
   if (
     task.planned_date &&
     task.deadline &&
@@ -72,9 +96,23 @@ export function editTask(tasks: Task[], id: string, input: TaskInput): Task[] {
         ? task.deadline.date
         : localDay(new Date(task.deadline.at)))
   ) {
-    throw new Error("Нельзя разместить задачу после дедлайна");
+    throw new Error("Нельзя разместить задачу после срока выполнения");
   }
-  if (task.schedule_blocks.length && task.planned_date) {
+  if (
+    !task.planned_date &&
+    previous.planned_date &&
+    task.schedule_blocks.length
+  ) {
+    return next.map((item) =>
+      item.id === id ? { ...item, schedule_blocks: [] } : item,
+    );
+  }
+  if (
+    task.schedule_blocks.length &&
+    task.planned_date &&
+    (previous.planned_date !== task.planned_date ||
+      previous.estimated_minutes !== task.estimated_minutes)
+  ) {
     return placeTask(
       next,
       id,
@@ -119,11 +157,15 @@ export function selectTasks(tasks: Task[], day: string, now: Date) {
   return {
     daily: sorted.filter(
       (task) =>
-        task.planned_date !== null && task.planned_date <= day && !task.completed && !isOverdue(task, now),
+        task.planned_date !== null &&
+        task.planned_date <= day &&
+        !task.completed &&
+        !isOverdue(task, now),
     ),
     overdue: sorted.filter((task) => isOverdue(task, now)),
     completed: sorted.filter(
-      (task) => task.completed && (task.completed_on ?? task.planned_date) === day,
+      (task) =>
+        task.completed && (task.completed_on ?? task.planned_date) === day,
     ),
   };
 }

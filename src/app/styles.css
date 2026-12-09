@@ -171,6 +171,7 @@ p {
   padding: 0;
 }
 .task-card {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 1cqw;
@@ -203,7 +204,9 @@ p {
   white-space: nowrap;
   line-height: 1.2;
 }
+.task-title-button::after { content: ""; position: absolute; inset: 0; }
 .task-checkbox {
+  position: relative;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -675,3 +678,23 @@ button.task-checkbox { border: 0; padding: 0; }
   .calendar-frame { --calendar-inset: 3cqw 2.2cqw; }
   .calendar-paper .fc .fc-daygrid-event { padding: 3px; margin-inline: 1px; }
 }
+
+.workspace { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.workspace-view, .task-details-overlay { grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.task-details-overlay {
+  z-index: 3; display: grid; place-items: center; padding: clamp(8px, 2cqw, 24px);
+  background: #574c3b38; border-radius: 4.2cqw;
+}
+.task-details {
+  width: min(100%, 32rem); max-height: 100%; overflow: auto; overscroll-behavior: contain;
+  padding: clamp(14px, 2cqw, 24px); border-radius: 20px;
+  color: #486887; background: #fcf8ee; box-shadow: 0 4px 18px #53493935; overflow-wrap: anywhere;
+}
+.task-details .day-heading { display: flex; align-items: flex-start; gap: 12px; }
+.task-details .day-close { flex-shrink: 0; }
+.task-details dl { margin: 1em 0; }
+.task-details dt { font-weight: bold; margin-top: .6em; }
+.task-details dd { margin: .15em 0 0; }
+.task-note { white-space: pre-wrap; }
+.title-count { justify-self: end; margin-top: -12px; }
+.task-dialog textarea { width: 100%; resize: vertical; font: inherit; color: inherit; border: 1px solid #aecbed; padding: 8px; border-radius: 10px; background: #fffdf4; }

@@ -293,7 +293,8 @@ test("Edit preserves ID and actual time, and priority automatically changes card
   await add();
   const original = stored()[0];
   for (const [priority, color] of Object.entries(model.priorityColors)) {
-    await click("Редактировать: Подготовить доклад");
+    await click("Открыть: Подготовить доклад");
+    await click("Редактировать");
     fill("priority", priority);
     await save();
     assert.ok(container.querySelector(`.task-card--${color}`));
@@ -302,7 +303,8 @@ test("Edit preserves ID and actual time, and priority automatically changes card
     assert.equal(stored()[0].priority, priority);
     assert.equal(stored()[0].actual_minutes, 0);
   }
-  await click("Редактировать: Подготовить доклад");
+  await click("Открыть: Подготовить доклад");
+  await click("Редактировать");
   fill("title", "Исправленный доклад");
   await click("Добавить время выполнения");
   fill("minutes", "45");
@@ -397,13 +399,15 @@ test("No empty overdue section after deleting the last late task; deletion and c
       "late",
     ),
   ]);
-  await click("Редактировать: Поздняя");
+  await click("Открыть: Поздняя");
+  await click("Редактировать");
   await click("Удалить");
   await click("Вернуться к задаче");
   assert.equal(stored().length, 1);
   await click("Закрыть форму");
   assert.equal(stored().length, 1);
-  await click("Редактировать: Поздняя");
+  await click("Открыть: Поздняя");
+  await click("Редактировать");
   await click("Удалить");
   await click("Удалить навсегда");
   assert.deepEqual(stored(), []);
@@ -418,7 +422,7 @@ test("Advanced form has optional estimate/deadline, date-only deadline and indep
   fill("title", "Из календаря");
   fill("planned_date", "2027-02-10");
   fill("priority", "high");
-  await click("Добавить дедлайн");
+  await click("Добавить срок выполнения");
   assert.equal(container.querySelector('[name="deadline_time"]'), null);
   fill("deadline_date", "2027-02-12");
   await save();
@@ -437,7 +441,7 @@ test("Advanced exact time can be disabled independently; disabled deadline remov
     },
   });
   fill("title", "Точное время");
-  await click("Добавить дедлайн");
+  await click("Добавить срок выполнения");
   fill("deadline_date", "2027-02-12");
   await click("Указать точное время");
   fill("deadline_time", "14:30");
@@ -451,7 +455,7 @@ test("Advanced exact time can be disabled independently; disabled deadline remov
   assert.deepEqual(captured.deadline, { kind: "date", date: "2027-02-12" });
   await click("Указать точное время");
   fill("deadline_time", "14:30");
-  await click("Добавить дедлайн");
+  await click("Добавить срок выполнения");
   await save();
   assert.equal(captured.deadline, null);
 });
@@ -475,9 +479,10 @@ test("Editing can clear estimate and deadline while preserving actual time and r
     ],
   };
   await seed([task]);
-  await click("Редактировать: Задача");
+  await click("Открыть: Задача");
+  await click("Редактировать");
   await click("Добавить время выполнения");
-  await click("Добавить дедлайн");
+  await click("Добавить срок выполнения");
   await save();
   const edited = stored()[0];
   assert.equal(edited.estimated_minutes, null);
@@ -686,7 +691,8 @@ test("Failed write keeps modal open and existing tasks intact", async () => {
     throw new Error("Quota exceeded");
   };
   try {
-    await click("Редактировать: Подготовить доклад");
+    await click("Открыть: Подготовить доклад");
+    await click("Редактировать");
     fill("title", "Не сохранено");
     await save();
     assert.ok(container.querySelector("dialog"));
@@ -809,7 +815,9 @@ test("Calendar create closes form and starts placement; cancel keeps task unsche
   assert.equal(stored().length, 1);
   await remount();
   await click("Календарь");
-  await click("Календарная задача — разместить");
+  await click("Календарная задача");
+  await click("Редактировать");
+  await click("Изменить дату выполнения вручную");
   assert.ok(container.querySelector(".placement-banner"));
 });
 test("Manual placement preserves estimates, deadline, category and completion; reload and both sections use the same storage", async () => {
@@ -854,7 +862,7 @@ test("Exact deadlines reject late starts and overruns; rejected placement never 
   ])
     assert.throws(
       () => scheduling.placeTask([task], task.id, day, at, []),
-      /после дедлайна/,
+      /после срока выполнения/,
     );
   assert.equal(task.planned_date, null);
   assert.equal(task.schedule_blocks.length, 0);
@@ -884,7 +892,7 @@ test("Date deadline includes local day boundary; no duration creates a date only
   );
   assert.throws(
     () => scheduling.placeTask([task], task.id, "2027-11-20", "23:30", []),
-    /после дедлайна/,
+    /после срока выполнения/,
   );
   const noEstimate = { ...task, estimated_minutes: null };
   const dateOnly = scheduling.placeTask(
@@ -898,7 +906,7 @@ test("Date deadline includes local day boundary; no duration creates a date only
   assert.deepEqual(dateOnly[0].schedule_blocks, []);
   assert.throws(
     () => scheduling.placeTask([noEstimate], task.id, "2027-11-21", null, []),
-    /после дедлайна/,
+    /после срока выполнения/,
   );
   const unlimited = { ...noEstimate, deadline: null };
   assert.equal(
@@ -985,8 +993,9 @@ test("Editing a placed task cannot move its end past a deadline or into a fixed 
   );
   const [placed] = scheduling.placeTask([task], task.id, day, "10:00", []);
   await seed([placed]);
-  await click("Редактировать: Задача");
-  await click("Добавить дедлайн");
+  await click("Открыть: Задача");
+  await click("Редактировать");
+  await click("Добавить срок выполнения");
   fill("deadline_date", day);
   await click("Указать точное время");
   fill("deadline_time", "11:00");
@@ -994,7 +1003,7 @@ test("Editing a placed task cannot move its end past a deadline or into a fixed 
   assert.ok(container.querySelector("dialog [role=alert]"));
   assert.equal(stored()[0].deadline, null);
   assert.deepEqual(stored()[0].schedule_blocks, placed.schedule_blocks);
-  await click("Добавить дедлайн");
+  await click("Добавить срок выполнения");
   scheduling.saveEvents(window.localStorage, [
     {
       id: "class",
@@ -1045,7 +1054,7 @@ test("Editing date-only placement cannot bypass the deadline", () => {
   assert.throws(
     () =>
       model.editTask([task], task.id, { ...task, planned_date: "2027-11-21" }),
-    /после дедлайна/,
+    /после срока выполнения/,
   );
   assert.equal(task.planned_date, "2027-11-20");
 });
@@ -1135,4 +1144,29 @@ test("Pomodoro restores the correct phase after several cycles in the background
     duration: 5 * minute,
     endsAt: now + 3 * minute,
   });
+});
+
+test("Slot suggestions fit the selected day, current time, recurring events, other tasks and deadline", () => {
+  const day = "2027-06-07";
+  const now = new Date(day + "T09:00:10");
+  const task = model.createTask(input({ planned_date: day, estimated_minutes: 30,
+    deadline: dates.exactDeadline(day, "11:00") }), "target");
+  const other = model.createTask(input({ estimated_minutes: 30 }), "busy");
+  const tasks = scheduling.placeTask([task, other], "busy", day, "10:00", []);
+  const event = { id: "class", title: "Лекция", date: "2027-05-31", weekly: true, start: "09:00", end: "10:00" };
+  assert.deepEqual(scheduling.suggestSlot(task, day, tasks, [event], now), { start: "10:30", end: "11:00" });
+  assert.equal(scheduling.suggestSlot({ ...task, estimated_minutes: 31 }, day, tasks, [event], now), null);
+  assert.deepEqual(scheduling.suggestSlot(task, day, [], [], now), { start: "09:01", end: "09:31" });
+  assert.equal(scheduling.suggestSlot(task, day, [], [], new Date(day + "T23:59")), null);
+});
+
+test("The title limit applies to new and renamed tasks while legacy names round-trip intact", () => {
+  const title = "🐈".repeat(120);
+  const legacy = { ...model.createTask(input({ title })), title: title + "я" };
+  assert.throws(() => model.createTask(input({ title: legacy.title })), /120/);
+  const repo = storage.createTaskRepository(window.localStorage);
+  repo.save([legacy]);
+  const [edited] = model.editTask(repo.load(), legacy.id, { ...legacy, note: "Текст" });
+  assert.equal(edited.title, legacy.title);
+  assert.throws(() => model.editTask([edited], edited.id, { ...edited, title: title + "б" }), /120/);
 });

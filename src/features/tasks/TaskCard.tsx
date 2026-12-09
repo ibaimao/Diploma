@@ -11,13 +11,13 @@ export function TaskCard({
   task,
   overdue,
   showIntervals = false,
-  onEdit,
+  onOpen,
   onToggle,
 }: {
   task: Task;
   overdue: boolean;
   showIntervals?: boolean;
-  onEdit: () => void;
+  onOpen: () => void;
   onToggle: () => void;
 }) {
   const deadline = task.deadline;
@@ -29,8 +29,8 @@ export function TaskCard({
       <h3>
         <button
           className="task-title-button"
-          onClick={onEdit}
-          aria-label={`Редактировать: ${task.title}`}
+          onClick={onOpen}
+          aria-label={`Открыть: ${task.title}`}
         >
           {task.title}
         </button>

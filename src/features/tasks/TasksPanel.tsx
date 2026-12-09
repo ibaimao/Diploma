@@ -1,22 +1,20 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { TaskCard } from "./TaskCard";
-import { AdvancedTaskEditor, QuickTaskEditor } from "./TaskEditor";
+import { QuickTaskEditor } from "./TaskEditor";
 import { useTasks } from "./useTasks";
 import {
   createTask,
-  editTask,
-  deleteTask,
   toggleTask,
   selectTasks,
 } from "./taskModel";
 import { localDay, useLocalNow } from "../../shared/time";
 import type { Task } from "./types";
 
-export function TasksPanel({ store }: { store: ReturnType<typeof useTasks> }) {
+export function TasksPanel({ store, onOpen }: { store: ReturnType<typeof useTasks>; onOpen: (task: Task) => void }) {
   const now = useLocalNow();
   const day = localDay(now);
-  const [editor, setEditor] = useState<Task | "new" | null>(null);
+  const [editor, setEditor] = useState<"new" | null>(null);
   const { tasks, error, ready, change, reload } = store;
   const { daily, overdue, completed } = selectTasks(tasks, day, now);
   const allComplete =
@@ -26,7 +24,7 @@ export function TasksPanel({ store }: { store: ReturnType<typeof useTasks> }) {
       key={task.id}
       task={task}
       overdue={late}
-      onEdit={() => setEditor(task)}
+      onOpen={() => onOpen(task)}
       onToggle={() => change((current) => toggleTask(current, task.id))}
     />
   );
@@ -104,19 +102,6 @@ export function TasksPanel({ store }: { store: ReturnType<typeof useTasks> }) {
               onClose={() => setEditor(null)}
               onSave={(input) =>
                 change((current) => [...current, createTask(input)])
-              }
-            />
-          )}
-          {editor !== null && editor !== "new" && (
-            <AdvancedTaskEditor
-              task={editor}
-              day={day}
-              onClose={() => setEditor(null)}
-              onSave={(input) =>
-                change((current) => editTask(current, editor.id, input))
-              }
-              onDelete={() =>
-                change((current) => deleteTask(current, editor.id))
               }
             />
           )}

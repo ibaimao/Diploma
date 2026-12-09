@@ -31,7 +31,7 @@ function parseTasks(value: unknown): Task[] {
       !Array.isArray(task.schedule_blocks)
     )
       throw new Error("Некорректные данные задач.");
-    validateInput(item as Task);
+    validateInput(item as Task, (item as Task).title);
     const blockIds = new Set<string>();
     for (const item of task.schedule_blocks) {
       const block = record(item);
@@ -72,7 +72,7 @@ function migrateV1(value: unknown): Task[] {
         throw new Error("Не удалось преобразовать старую задачу.");
       const dateOnly = isLocalDate(old.deadline);
       if (!dateOnly && !isInstant(old.deadline))
-        throw new Error("Некорректный старый дедлайн.");
+        throw new Error("Некорректный старый срок выполнения.");
       return {
         id: old.id,
         title: old.title,

@@ -3,12 +3,14 @@ export type Durations = Record<Phase, number>;
 export const defaults: Durations = { work: 25, short: 5, long: 15 };
 export const settingsKey = "study-planner.pomodoro.minutes";
 
-export function validMinutes(value: unknown): value is number {
+export const limits: Durations = { work: 60, short: 60, long: 90 };
+
+export function validMinutes(value: unknown, phase: Phase): value is number {
   return (
     typeof value === "number" &&
     value > 0 &&
     Number.isSafeInteger(value) &&
-    Number.isSafeInteger(value * 60_000)
+    value <= limits[phase]
   );
 }
 
@@ -19,9 +21,9 @@ export function readDurations(): Durations {
     );
     if (
       saved &&
-      validMinutes(saved.work) &&
-      validMinutes(saved.short) &&
-      validMinutes(saved.long)
+      validMinutes(saved.work, "work") &&
+      validMinutes(saved.short, "short") &&
+      validMinutes(saved.long, "long")
     )
       return { work: saved.work, short: saved.short, long: saved.long };
   } catch {

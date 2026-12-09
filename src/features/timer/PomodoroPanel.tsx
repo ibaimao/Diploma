@@ -5,13 +5,15 @@ import {
   type CSSProperties,
   type FormEvent,
 } from "react";
-import { Pause, X } from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
 import { localDay, useLocalNow } from "../../shared/time";
 import { sortByDeadline } from "../tasks/taskModel";
 import type { Task } from "../tasks/types";
 import type { usePomodoro } from "./usePomodoro";
 import {
   validMinutes,
+  defaults,
+  limits,
   type Durations,
   type Phase,
   type Session,
@@ -20,7 +22,6 @@ import tomato from "./art/tomato.png";
 import emptyTomato from "./art/tomato-empty.png";
 import tea from "./art/tea.png";
 import sofa from "./art/sofa.png";
-import play from "./art/play.png";
 import reset from "./art/reset.png";
 import settings from "./art/settings.png";
 import "./pomodoro.css";
@@ -96,10 +97,17 @@ function SettingsForm({
       short: Number(data.get("short")),
       long: Number(data.get("long")),
     };
-    if (!Object.values(next).every(validMinutes)) {
-      setError("Введите целое число минут больше нуля.");
+    if (
+      !(Object.keys(next) as Phase[]).every((phase) =>
+        validMinutes(next[phase], phase),
+      )
+    ) {
+      setError("Проверьте длительность выбранных фаз.");
       return;
     }
+    persist(next);
+  }
+  function persist(next: Durations) {
     try {
       save(next);
       close();
@@ -118,12 +126,18 @@ function SettingsForm({
             defaultValue={minutes[phase]}
             required
             min={1}
+            max={limits[phase]}
             step={1}
           />
         </label>
       ))}
       {error && <p role="alert">{error}</p>}
-      <button className="pom-save">Сохранить</button>
+      <div className="editor-actions">
+        <button type="button" onClick={() => persist(defaults)}>
+          Сбросить настройки
+        </button>
+        <button className="pom-save">Сохранить</button>
+      </div>
     </form>
   );
 }
@@ -199,7 +213,11 @@ export function PomodoroPanel({
                 className={running ? "pom-pause" : "pom-start"}
                 onClick={timer.toggle}
               >
-                {running ? <Pause aria-hidden="true" /> : <Art src={play} />}{" "}
+                {running ? (
+                  <Pause aria-hidden="true" />
+                ) : (
+                  <Play fill="currentColor" aria-hidden="true" />
+                )}{" "}
                 {running ? "Пауза" : "Старт"}
               </button>
               <button className="pom-reset" onClick={timer.reset}>

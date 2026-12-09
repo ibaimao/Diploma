@@ -1,6 +1,6 @@
 import type { Task } from "../tasks/types";
 import { deadlineAt, exactDeadline, isLocalDate } from "../tasks/taskDates";
-import { localDay } from "../../shared/time";
+import { localDay, localDateTime } from "../../shared/time";
 
 export interface FixedEvent {
   id: string;
@@ -144,7 +144,7 @@ export function placeTask(
       : Infinity;
     if (end > limit)
       throw new Error(
-        "Нельзя разместить задачу после дедлайна: задача закончится позже установленного срока.",
+        "Нельзя разместить задачу после срока выполнения: задача закончится позже установленного срока.",
       );
     assertFree(start, end, tasks, events, id);
     schedule_blocks = [
@@ -161,7 +161,7 @@ export function placeTask(
         ? task.deadline.date
         : localDay(new Date(task.deadline.at)))
   ) {
-    throw new Error("Нельзя разместить задачу после дедлайна");
+    throw new Error("Нельзя разместить задачу после срока выполнения");
   }
   return tasks.map((item) =>
     item.id === id ? { ...item, planned_date: day, schedule_blocks } : item,
@@ -208,8 +208,49 @@ export function assertEventFree(
       throw new Error("События пересекаются. Выберите другое время.");
   }
 }
-// Integration boundary for the future planner: no automatic placement is performed.
-export const assistedPlanning = {
-  available: false,
-  message: "Автоматический подбор появится позже. Разместите задачу вручную.",
-} as const;
+
+// Find the first continuous gap in this local day, excluding the task's own placement.
+export function suggestSlot(
+  task: Task,
+  day: string,
+  tasks: Task[],
+  events: FixedEvent[],
+  now: Date,
+) {
+  if (!task.estimated_minutes) return null;
+  const midnight = new Date(`${day}T00:00`);
+  const tomorrow = new Date(midnight);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const duration = task.estimated_minutes * 60_000;
+  const limit = Math.min(
+    tomorrow.getTime(),
+    task.deadline
+      ? deadlineAt(task.deadline) + (task.deadline.kind === "date" ? 1 : 0)
+      : Infinity,
+  );
+  const busy = tasks
+    .filter((other) => other.id !== task.id)
+    .flatMap((other) =>
+      other.schedule_blocks.map((block) => ({
+        start: Date.parse(block.starts_at),
+        end: Date.parse(block.ends_at),
+      })),
+    );
+  for (const event of events) {
+    const interval = eventInterval(event, day);
+    if (interval) busy.push(interval);
+  }
+  let start = Math.max(
+    midnight.getTime(),
+    Math.ceil(now.getTime() / 60_000) * 60_000,
+  );
+  for (const interval of busy.sort((a, b) => a.start - b.start)) {
+    if (start + duration <= interval.start) break;
+    start = Math.max(start, Math.ceil(interval.end / 60_000) * 60_000);
+  }
+  if (start + duration > limit) return null;
+  return {
+    start: localDateTime(new Date(start)).slice(11, 16),
+    end: localDateTime(new Date(start + duration)).slice(11, 16),
+  };
+}

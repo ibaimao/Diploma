@@ -12,6 +12,7 @@ export interface ScheduleBlock {
 export interface Task {
   id: string;
   title: string;
+  note?: string;
   planned_date: string | null;
   deadline: TaskDeadline | null;
   estimated_minutes: number | null;
