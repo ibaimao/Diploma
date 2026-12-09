@@ -1,3 +1,4 @@
+import { usePlannerStorage } from "../../shared/plannerStorage";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   advance,
@@ -16,7 +17,8 @@ import workSound from "./sounds/work.mp3";
 import restSound from "./sounds/rest.mp3";
 
 export function usePomodoro(store: ReturnType<typeof useTasks>) {
-  const [minutes, setMinutes] = useState(readDurations);
+  const storage = usePlannerStorage();
+  const [minutes, setMinutes] = useState(() => readDurations(storage));
   const [session, setSession] = useState(() => freshSession(minutes));
   const [taskId, setTaskId] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
@@ -101,6 +103,8 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
     const now = Date.now();
     if (sync(now)) record(now);
   });
+  // Account changes unmount the planner while the browser stays open.
+  useEffect(() => () => checkpoint(), []);
   useEffect(() => {
     if (session.endsAt === null) return;
     const tick = () => onClock();
@@ -189,7 +193,7 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
   function saveMinutes(next: Durations) {
     if (!sync(Date.now()))
       throw new Error("Не удалось сохранить время задачи.");
-    window.localStorage.setItem(settingsKey, JSON.stringify(next));
+    storage.setItem(settingsKey, JSON.stringify(next));
     if (!latest.current.started) update(freshSession(next));
     setMinutes(next);
   }

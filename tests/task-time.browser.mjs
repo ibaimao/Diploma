@@ -1,3 +1,4 @@
+import { usePlannerFixture } from "./planner-session.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -14,6 +15,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.clock.install({ time: new Date("2026-12-08T10:00:00Z") });
   await page.clock.pauseAt(new Date("2026-12-08T10:00:01Z"));
+  await usePlannerFixture(page);
   await page.goto(process.env.APP_URL ?? "http://localhost:5173");
   const day = "2026-12-08";
   const task = (id, extra = {}) => ({
@@ -49,11 +51,11 @@ try {
   ];
   await page.evaluate((items) => {
     localStorage.setItem(
-      "study-planner.tasks.v2",
+      "account.planner-test.study-planner.tasks.v2",
       JSON.stringify({ version: 2, tasks: items }),
     );
     localStorage.setItem(
-      "study-planner.pomodoro.minutes",
+      "account.planner-test.study-planner.pomodoro.minutes",
       JSON.stringify({ work: 1, short: 1, long: 2 }),
     );
   }, items);
@@ -65,7 +67,7 @@ try {
   const getTask = (id) =>
     page.evaluate(
       (id) =>
-        JSON.parse(localStorage.getItem("study-planner.tasks.v2")).tasks.find(
+        JSON.parse(localStorage.getItem("account.planner-test.study-planner.tasks.v2")).tasks.find(
           (t) => t.id === id,
         ),
       id,
@@ -76,6 +78,7 @@ try {
     assert.equal(Math.round(t.actual_minutes * 60000), count);
     assert.equal(t.completed, complete);
   };
+  await btn("Открыть: Первым").waitFor();
   const daily = [
     "Первым",
     "Позднее",

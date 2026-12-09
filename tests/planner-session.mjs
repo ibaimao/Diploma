@@ -1,0 +1,16 @@
+// Existing planner scenarios use a completed profile. The account suite uses real sessions.
+export async function usePlannerFixture(page) {
+  await page.context().route("**/api/account/session", (route) =>
+    route.fulfill({
+      json: {
+        profile: {
+          id: "planner-test",
+          login: "planner-test",
+          display_name: "Проверка",
+          avatar: "cat",
+          goal: null,
+        },
+      },
+    }),
+  );
+}

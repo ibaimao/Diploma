@@ -1,3 +1,4 @@
+import { usePlannerFixture } from "./planner-session.mjs";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 await mkdir("work", { recursive: true });
@@ -14,6 +15,7 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
+await usePlannerFixture(page);
 await page.goto(process.env.APP_URL ?? "http://localhost:5173");
 await page.getByRole("button", { name: "Календарь", exact: true }).click();
 await page
@@ -64,7 +66,7 @@ const slot = page.locator('.fc-timegrid-slot-lane[data-time="10:00:00"]');
 await slot.click();
 await page.locator(".placement-banner").waitFor({ state: "detached" });
 let tasks = await page.evaluate(
-  () => JSON.parse(localStorage.getItem("study-planner.tasks.v2")).tasks,
+  () => JSON.parse(localStorage.getItem("account.planner-test.study-planner.tasks.v2")).tasks,
 );
 assert.equal(tasks[0].schedule_blocks.length, 1);
 assert.equal(
@@ -249,7 +251,7 @@ for (const width of [320, 390, 760, 1118, 1440]) {
   }
 }
 await page.evaluate(() => {
-  const key = "study-planner.tasks.v2";
+  const key = "account.planner-test.study-planner.tasks.v2";
   const data = JSON.parse(localStorage.getItem(key));
   const task = data.tasks[0];
   for (let i = 0; i < 80; i++) {

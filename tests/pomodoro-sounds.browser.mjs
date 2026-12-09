@@ -1,3 +1,4 @@
+import { usePlannerFixture } from "./planner-session.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -23,6 +24,7 @@ try {
     });
     await page.clock.install({ time: new Date("2026-12-08T10:00:00Z") });
     await page.clock.pauseAt(new Date("2026-12-08T10:00:01Z"));
+    await usePlannerFixture(page);
     await page.goto(process.env.APP_URL ?? "http://localhost:5173");
     const button = (name) => page.getByRole("button", { name, exact: true });
     await button("Таймер Pomodoro").click();

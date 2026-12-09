@@ -1,3 +1,4 @@
+import { usePlannerFixture } from "./planner-session.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -15,6 +16,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.clock.install({ time: new Date("2026-12-08T10:00:00Z") });
+  await usePlannerFixture(page);
   await page.goto(process.env.APP_URL ?? "http://localhost:5173");
   const today = "Сегодняшняя задача";
   const future =
@@ -34,7 +36,7 @@ try {
         schedule_blocks: [],
       }));
       localStorage.setItem(
-        "study-planner.tasks.v2",
+        "account.planner-test.study-planner.tasks.v2",
         JSON.stringify({ version: 2, tasks }),
       );
     },
@@ -143,7 +145,7 @@ try {
     assert.equal(await dial.getAttribute("data-phase"), "short");
     assert(
       await page.evaluate(() =>
-        JSON.parse(localStorage.getItem("study-planner.tasks.v2")).tasks.every(
+        JSON.parse(localStorage.getItem("account.planner-test.study-planner.tasks.v2")).tasks.every(
           (t) => !t.completed,
         ),
       ),

@@ -1,3 +1,4 @@
+import { usePlannerFixture } from "./planner-session.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -14,6 +15,7 @@ try {
     });
     const page = await context.newPage();
     await page.clock.install({ time: new Date("2026-12-08T10:00:00Z") });
+    await usePlannerFixture(page);
     await page.goto(process.env.APP_URL ?? "http://localhost:5173");
     const button = (name) => page.getByRole("button", { name, exact: true });
     async function checkPill(name, color) {
@@ -36,7 +38,7 @@ try {
     const openTask = (title) => button(`Открыть: ${title}`).click();
     const savedTasks = () =>
       page.evaluate(
-        () => JSON.parse(localStorage.getItem("study-planner.tasks.v2")).tasks,
+        () => JSON.parse(localStorage.getItem("account.planner-test.study-planner.tasks.v2")).tasks,
       );
     const paste = async (field, text) => {
       await page.evaluate(
@@ -69,7 +71,7 @@ try {
       assert(await input(phase).evaluate((el) => el.validity.rangeOverflow));
       assert.equal(
         await page.evaluate(() =>
-          localStorage.getItem("study-planner.pomodoro.minutes"),
+          localStorage.getItem("account.planner-test.study-planner.pomodoro.minutes"),
         ),
         null,
       );
@@ -78,7 +80,7 @@ try {
     await button("Сохранить").click();
     const durations = () =>
       page.evaluate(() =>
-        JSON.parse(localStorage.getItem("study-planner.pomodoro.minutes")),
+        JSON.parse(localStorage.getItem("account.planner-test.study-planner.pomodoro.minutes")),
       );
     assert.deepEqual(await durations(), { work: 60, short: 60, long: 90 });
     await button("Старт").click();
@@ -234,7 +236,7 @@ try {
     await page.evaluate(
       ({ task, legacy }) => {
         localStorage.setItem(
-          "study-planner.tasks.v2",
+          "account.planner-test.study-planner.tasks.v2",
           JSON.stringify({
             version: 2,
             tasks: [

@@ -1,3 +1,4 @@
+import { usePlannerStorage } from "../../shared/plannerStorage";
 import { useEffect, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -44,6 +45,7 @@ export function CalendarPanel({
   setPlacement: (next: Placement | null) => void;
   store: ReturnType<typeof useTasks>;
 }) {
+  const storage = usePlannerStorage();
   const calendar = useRef<FullCalendar>(null);
   const [mode, setMode] = useState<"dayGridWeek" | "dayGridMonth">(
     "dayGridWeek",
@@ -76,7 +78,7 @@ export function CalendarPanel({
       : null;
   function reloadEvents() {
     try {
-      setEvents(loadEvents(window.localStorage));
+      setEvents(loadEvents(storage));
       setEventsReady(true);
       setEventError("");
     } catch (e) {
@@ -87,11 +89,11 @@ export function CalendarPanel({
   useEffect(() => {
     reloadEvents();
     const sync = (e: StorageEvent) => {
-      if (e.key === EVENTS_KEY || e.key === null) reloadEvents();
+      if (e.key === storage.key(EVENTS_KEY) || e.key === null) reloadEvents();
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, []);
+  }, [storage]);
   const sortedTasks = sortForSchedule(store.tasks);
   function closeDay() {
     setDayOpen(false);
@@ -115,7 +117,7 @@ export function CalendarPanel({
   }
   function place(id: string, day: string, time: string | null) {
     const ok = store.change((current) =>
-      placeTask(current, id, day, time, loadEvents(window.localStorage)),
+      placeTask(current, id, day, time, loadEvents(storage)),
     );
     if (ok) {
       setPlacement(null);
@@ -434,7 +436,7 @@ export function CalendarPanel({
                     task.id,
                     selectedDay,
                     null,
-                    loadEvents(window.localStorage),
+                    loadEvents(storage),
                   )
                 : next;
             });
@@ -452,21 +454,21 @@ export function CalendarPanel({
           day={selectedDay}
           onClose={() => setEventEditor(null)}
           onSave={(event) => {
-            const others = loadEvents(window.localStorage).filter(
+            const others = loadEvents(storage).filter(
               (item) => item.id !== event.id,
             );
             assertEventFree(
               event,
-              createTaskRepository(window.localStorage).load(),
+              createTaskRepository(storage).load(),
               others,
             );
-            saveEvents(window.localStorage, [...others, event]);
+            saveEvents(storage, [...others, event]);
             reloadEvents();
           }}
           onDelete={() => {
             saveEvents(
-              window.localStorage,
-              loadEvents(window.localStorage).filter(
+              storage,
+              loadEvents(storage).filter(
                 (event) => event.id !== (eventEditor as FixedEvent).id,
               ),
             );

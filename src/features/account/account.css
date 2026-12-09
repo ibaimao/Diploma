@@ -1,0 +1,217 @@
+.account-layout {
+  display: grid;
+  grid-template-columns: 62% 38%;
+  height: 100dvh;
+  color: #405b69;
+  background: #f4d8bb;
+}
+.account-layout .pet-room {
+  grid-area: auto;
+}
+.account-layout .room-date {
+  color: #fffdf4;
+}
+.account-area {
+  overflow: auto;
+  display: flex;
+  padding: clamp(16px, 4vw, 64px);
+  background: #cee0f5;
+  border-radius: 0 4vw 0 0;
+}
+.account-card {
+  margin: auto;
+  width: min(100%, 420px);
+  border-radius: 28px;
+  padding: clamp(20px, 3vw, 38px);
+  background: #fbf7ee;
+  box-shadow: 0 4px 16px #64788b26;
+}
+.account-card h1 {
+  margin-bottom: 20px;
+  color: #496b8a;
+  font-size: clamp(24px, 2.4vw, 34px);
+  line-height: 1.2;
+}
+.account-card form {
+  display: grid;
+  gap: 12px;
+}
+.account-card form > label {
+  display: block;
+  font-size: 16px;
+}
+.account-card small {
+  color: #626e72;
+}
+.account-card input:not([type="radio"]),
+.account-card select {
+  width: 100%;
+  display: block;
+  margin-top: 4px;
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1.5px solid #a6bfd5;
+  border-radius: 12px;
+  color: #374f5c;
+  background: #fffdfa;
+}
+.account-primary,
+.account-popover button {
+  border: 0;
+  border-radius: 24px;
+  padding: 9px 18px;
+  color: #324b37;
+  background: #b4c9a3;
+  min-height: 42px;
+}
+.account-primary {
+  margin-top: 5px;
+  justify-self: start;
+}
+.account-links {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  margin-top: 16px;
+}
+.account-links a,
+.account-links button {
+  background: transparent;
+  border: 0;
+  padding: 3px 0;
+  color: #3d6686;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.account-card [role="alert"],
+.account-popover [role="alert"] {
+  color: #943e30;
+}
+.portrait-options {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.portrait-options > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 7px;
+}
+.portrait-options label {
+  position: relative;
+  cursor: pointer;
+  width: min(20%, 60px);
+}
+.portrait-options input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.portrait-options img,
+.account-avatar {
+  border-radius: 50%;
+  background: #f3dfbf;
+}
+.portrait-options img {
+  display: block;
+  width: 100%;
+  padding: 7px;
+  border: 3px solid transparent;
+}
+.portrait-options input:checked + img {
+  border-color: #527b9f;
+}
+.portrait-options input:focus-visible + img {
+  outline: 2px solid #405b69;
+  outline-offset: 2px;
+}
+.account-menu {
+  position: absolute;
+  z-index: 12;
+  bottom: max(12px, 2vh);
+  left: 4.4%;
+  transform: translateX(-50%);
+}
+.account-avatar {
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  width: clamp(44px, 4.7vw, 68px);
+  aspect-ratio: 1;
+  border: 2px solid #fffaf1;
+  box-shadow: 0 2px 5px #60799444;
+  color: #587da1;
+}
+.account-avatar > img {
+  width: 100%;
+}
+.account-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: min(225px, 85vw);
+  display: grid;
+  gap: 9px;
+  border-radius: 18px;
+  background: #fbf7ee;
+  box-shadow: 0 3px 18px #55657240;
+  padding: 14px;
+  color: #405b69;
+}
+.account-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.account-identity .account-avatar {
+  width: 42px;
+  flex: none;
+}
+.account-popover button {
+  background: #d0e3f5;
+  color: #365c79;
+}
+@media (min-width: 761px) {
+  .navigation {
+    padding-bottom: max(70px, 7cqw);
+    overflow-y: auto;
+  }
+}
+@media (max-width: 760px) {
+  .account-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(92px, 24dvh) minmax(0, 1fr);
+  }
+  .account-layout .pet-room {
+    grid-area: 1/1;
+  }
+  .account-area {
+    grid-row: 2;
+    border-radius: 22px 22px 0 0;
+    z-index: 1;
+    margin-top: -6px;
+    padding: 12px;
+  }
+  .account-menu {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    bottom: auto;
+    transform: none;
+  }
+  .account-popover {
+    top: calc(100% + 8px);
+    bottom: auto;
+  }
+}
+.profile-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+  padding: 16px;
+  z-index: 32;
+  background: #485e7259;
+  color: #405b69;
+}

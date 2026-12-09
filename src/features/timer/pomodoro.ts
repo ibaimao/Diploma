@@ -14,10 +14,10 @@ export function validMinutes(value: unknown, phase: Phase): value is number {
   );
 }
 
-export function readDurations(): Durations {
+export function readDurations(storage?: Pick<Storage, "getItem">): Durations {
   try {
     const saved = JSON.parse(
-      window.localStorage.getItem(settingsKey) ?? "null",
+      (storage ?? window.localStorage).getItem(settingsKey) ?? "null",
     );
     if (
       saved &&

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Navigation } from "./Navigation";
 import type { Section } from "./Navigation";
 import { TasksPanel } from "../features/tasks/TasksPanel";
@@ -19,7 +19,7 @@ import { editTask, deleteTask } from "../features/tasks/taskModel";
 import type { Task, TaskInput } from "../features/tasks/types";
 import { localDay } from "../shared/time";
 
-export function App() {
+export function App({ account }: { account?: ReactNode }) {
   const taskStore = useTasks();
   const pomodoro = usePomodoro(taskStore);
   const [section, setSection] = useState<Section>("tasks");
@@ -55,6 +55,7 @@ export function App() {
           планировать задачи. В комнате показана иллюстрация кота. Таймер
           Pomodoro помогает чередовать работу и перерывы.
         </p>
+        {account}
         <Navigation active={section} onSelect={navigate} />
         <div id="main-content" className="workspace" tabIndex={-1}>
           <div

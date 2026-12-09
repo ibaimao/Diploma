@@ -1,0 +1,4 @@
+SUPABASE_URL=http://127.0.0.1:54321
+# Local development: SERVICE_ROLE_KEY from supabase status -o env.
+# Cloudflare: use an encrypted sb_secret_... key (without VITE_).
+SUPABASE_SECRET_KEY=
