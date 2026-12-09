@@ -1,94 +1,210 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   advance,
   freshSession,
   readDurations,
+  reviewBoundary,
   settingsKey,
   type Durations,
   type Phase,
   type Session,
 } from "./pomodoro";
+import type { Task } from "../tasks/types";
+import type { useTasks } from "../tasks/useTasks";
+import { toggleTask } from "../tasks/taskModel";
 import workSound from "./sounds/work.mp3";
 import restSound from "./sounds/rest.mp3";
 
-export function usePomodoro() {
+export function usePomodoro(store: ReturnType<typeof useTasks>) {
   const [minutes, setMinutes] = useState(readDurations);
   const [session, setSession] = useState(() => freshSession(minutes));
   const [taskId, setTaskId] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   const latest = useRef(session);
   const audio = useRef<HTMLAudioElement | null>(null);
+  // Start of the running interval that has not yet been added to actual_minutes.
+  const since = useRef<number | null>(null);
+  const selected = store.tasks.find((task) => task.id === taskId);
 
   function playCue(phase: Phase) {
-    // Reuse the player first activated by the user's Start gesture for later breaks.
     const player = (audio.current ??= new Audio());
     player.src = phase === "work" ? workSound : restSound;
-    void player.play().catch(() => { /* The timer also works with audio blocked. */ });
+    void player.play().catch(() => {
+      /* Allow silent timers. */
+    });
   }
-
   function update(next: Session) {
     latest.current = next;
     setSession(next);
   }
-
-  const sync = useCallback((now: number) => {
+  function record(end: number, completion?: Task): boolean {
+    const id = completion?.id ?? taskId;
+    const start = since.current;
+    const elapsed =
+      id === taskId && start !== null ? Math.max(0, end - start) : 0;
+    if (!id || (!elapsed && !completion)) return true;
+    const saved = store.change((tasks) => {
+      const withTime = elapsed
+        ? tasks.map((task) => {
+            if (task.id !== id || start === null) return task;
+            // Another tab may have confirmed completion while this timer was asleep.
+            const stop = task.completed
+              ? task.completed_at
+                ? Math.min(end, Date.parse(task.completed_at))
+                : start
+              : end;
+            const delta = Math.max(0, stop - start);
+            return {
+              ...task,
+              actual_minutes:
+                (Math.round(task.actual_minutes * 60_000) + delta) / 60_000,
+            };
+          })
+        : tasks;
+      return completion &&
+        withTime.find((t) => t.id === id)?.completed === completion.completed
+        ? toggleTask(withTime, id)
+        : withTime;
+    });
+    if (saved && id === taskId && start !== null) since.current = end;
+    return saved;
+  }
+  function sync(now: number) {
     const current = latest.current;
-    const next = advance(current, minutes, now);
-    if (next !== current) {
+    if (current.endsAt === null || now < current.endsAt) return true;
+    const boundary =
+      selected?.estimated_minutes && since.current !== null
+        ? reviewBoundary(
+            current,
+            minutes,
+            since.current,
+            selected.actual_minutes,
+            selected.estimated_minutes,
+            now,
+          )
+        : null;
+    const end = boundary ?? now;
+    if (!record(end)) return false;
+    const next = advance(current, minutes, end);
+    if (boundary !== null) {
+      since.current = null;
+      update({ ...next, endsAt: null });
+      setReviewing(true);
+    } else {
       update(next);
       playCue(next.phase);
     }
-    return next;
-  }, [minutes]);
-
+    return true;
+  }
+  const onClock = useEffectEvent(() => sync(Date.now()));
+  const checkpoint = useEffectEvent(() => {
+    const now = Date.now();
+    if (sync(now)) record(now);
+  });
   useEffect(() => {
     if (session.endsAt === null) return;
-    const onClock = () => sync(Date.now());
-    const wait = Math.min(
-      2_147_483_647,
-      Math.max(1, session.endsAt - Date.now()),
-    );
-    const interval = window.setInterval(onClock, wait);
-    window.addEventListener("focus", onClock);
-    document.addEventListener("visibilitychange", onClock);
+    const tick = () => onClock();
+    const onHide = () => checkpoint();
+    const onVisibility = () => (document.hidden ? onHide() : tick());
+    const wait = Math.max(1, session.endsAt - Date.now());
+    const interval = window.setInterval(tick, wait);
+    window.addEventListener("focus", tick);
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.clearInterval(interval);
-      window.removeEventListener("focus", onClock);
-      document.removeEventListener("visibilitychange", onClock);
+      window.removeEventListener("focus", tick);
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [session.endsAt, sync]);
+  }, [session.endsAt]);
+  const finishExternal = useEffectEvent(() => {
+    if (selected?.completed && since.current !== null && !record(Date.now()))
+      return;
+    since.current = null;
+    setTaskId(null);
+    setReviewing(false);
+    update(freshSession(minutes));
+  });
+  useEffect(() => {
+    if (taskId && (!selected || selected.completed)) {
+      finishExternal();
+    }
+  }, [taskId, selected]);
 
   function toggle() {
     const now = Date.now();
-    const current = sync(now);
-    if (current.endsAt === null) {
+    const wasRunning = latest.current.endsAt !== null;
+    if (reviewing || !sync(now)) return;
+    const current = latest.current;
+    if (wasRunning) {
+      if (current.endsAt === null || !record(now)) return;
+      since.current = null;
+      update({ ...current, remaining: current.endsAt - now, endsAt: null });
+    } else {
+      since.current = taskId ? now : null;
       if (!current.started) playCue(current.phase);
       update({ ...current, started: true, endsAt: now + current.remaining });
-    } else {
-      update({ ...current, remaining: current.endsAt - now, endsAt: null });
     }
   }
-  function startTask(id: string) {
-    const fresh = freshSession(minutes);
+  function selectTask(id: string, restart = false) {
+    const now = Date.now();
+    if (!sync(now) || !record(now)) return;
+    setReviewing(false);
     setTaskId(id);
-    playCue("work");
-    update({ ...fresh, started: true, endsAt: Date.now() + fresh.duration });
+    if (restart) {
+      const fresh = freshSession(minutes);
+      playCue("work");
+      update({ ...fresh, started: true, endsAt: now + fresh.duration });
+    }
+    since.current = latest.current.endsAt === null ? null : now;
+  }
+  function reset() {
+    const now = Date.now();
+    if (!sync(now) || !record(now)) return;
+    since.current = null;
+    setReviewing(false);
+    update(freshSession(minutes));
+  }
+  function toggleCompletion(task: Task) {
+    const now = Date.now();
+    if (task.id === taskId && !sync(now)) return false;
+    if (!record(now, task)) return false;
+    if (task.id === taskId) {
+      since.current = null;
+      setTaskId(null);
+      setReviewing(false);
+      update(freshSession(minutes));
+    }
+    return true;
+  }
+  function continueCycle() {
+    const current = latest.current;
+    const now = Date.now();
+    setReviewing(false);
+    since.current = now;
+    update({ ...current, endsAt: now + current.remaining });
+    playCue(current.phase);
   }
   function saveMinutes(next: Durations) {
+    if (!sync(Date.now()))
+      throw new Error("Не удалось сохранить время задачи.");
     window.localStorage.setItem(settingsKey, JSON.stringify(next));
-    const current = sync(Date.now());
-    if (!current.started) {
-      update(freshSession(next));
-    }
+    if (!latest.current.started) update(freshSession(next));
     setMinutes(next);
   }
   return {
     session,
     minutes,
     taskId,
-    setTaskId,
-    startTask,
+    since: since.current,
+    reviewTask: reviewing ? selected : null,
+    setTaskId: selectTask,
+    startTask: (id: string) => selectTask(id, true),
     saveMinutes,
     toggle,
-    reset: () => update(freshSession(minutes)),
+    reset,
+    toggleCompletion,
+    continueCycle,
   };
 }

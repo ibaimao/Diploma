@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { X } from "lucide-react";
 import type { Task, TaskDeadline, TaskInput, TaskPriority } from "./types";
-import { titleCharacters, titleLimit, validateInput } from "./taskModel";
+import {
+  textCharacters,
+  titleLimit,
+  validateInput,
+  priorityLabels,
+  noteLimit,
+  categoryLimit,
+} from "./taskModel";
 import { exactDeadline } from "./taskDates";
 import { localDay, localDateTime } from "../../shared/time";
 
@@ -41,9 +48,13 @@ function TaskEditor({
   );
   const [error, setError] = useState("");
   const [title, setTitle] = useState(task?.title ?? "");
-  const titleLength = titleCharacters(title).length;
+  const titleLength = textCharacters(title).length;
   const [withNote, setWithNote] = useState(Boolean(task?.note));
   const [note, setNote] = useState(task?.note ?? "");
+  const [category, setCategory] = useState(task?.category ?? "");
+  const [priority, setPriority] = useState<TaskPriority>(
+    task?.priority ?? "none",
+  );
   const [deleting, setDeleting] = useState(false);
   const [withDuration, setWithDuration] = useState(
     task?.estimated_minutes != null,
@@ -105,10 +116,7 @@ function TaskEditor({
           note: withNote ? note : undefined,
           estimated_minutes: duration,
           deadline,
-          priority:
-            mode === "quick"
-              ? "none"
-              : (String(fields.get("priority")) as TaskPriority),
+          priority,
         },
         task?.title,
       );
@@ -199,7 +207,7 @@ function TaskEditor({
                 defaultValue={title}
                 onInput={(event) => {
                   const field = event.currentTarget;
-                  const characters = titleCharacters(field.value);
+                  const characters = textCharacters(field.value);
                   // Allow an existing overlong title to be shortened incrementally.
                   if (
                     characters.length > titleLimit &&
@@ -231,39 +239,71 @@ function TaskEditor({
                   name="note"
                   rows={3}
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
+                  aria-describedby="note-count"
+                  onChange={(e) =>
+                    setNote(
+                      textCharacters(e.target.value)
+                        .slice(0, noteLimit)
+                        .join(""),
+                    )
+                  }
                 />
               </label>
             )}
+            {withNote && (
+              <small id="note-count" className="title-count">
+                {textCharacters(note).length} / {noteLimit}
+              </small>
+            )}
             <label>
               Категория (необязательно)
-              <input name="category" defaultValue={task?.category ?? ""} />
+              <input
+                name="category"
+                aria-describedby="category-count"
+                value={category}
+                onChange={(e) =>
+                  setCategory(
+                    textCharacters(e.target.value)
+                      .slice(0, categoryLimit)
+                      .join(""),
+                  )
+                }
+              />
             </label>
-            {mode === "advanced" && (
-              <>
-                {!planning && (
-                  <label>
-                    Дата выполнения
-                    <input
-                      name="planned_date"
-                      type="date"
-                      defaultValue={task ? (task.planned_date ?? "") : day}
-                    />
-                  </label>
-                )}
-                <label>
-                  Приоритет
-                  <select
-                    name="priority"
-                    defaultValue={task?.priority ?? "none"}
+            <small id="category-count" className="title-count">
+              {textCharacters(category).length} / {categoryLimit}
+            </small>
+            <fieldset className="priority-picker">
+              <legend>Приоритет</legend>
+              {(["low", "medium", "high"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-label={priorityLabels[value]}
+                  aria-pressed={priority === value}
+                  onClick={() =>
+                    setPriority(priority === value ? "none" : value)
+                  }
+                >
+                  <span
+                    className={`priority-dot priority-${value}`}
+                    aria-hidden="true"
                   >
-                    <option value="none">Без приоритета</option>
-                    <option value="high">Высокий</option>
-                    <option value="medium">Средний</option>
-                    <option value="low">Низкий</option>
-                  </select>
-                </label>
-              </>
+                    {priority === value ? "✓" : ""}
+                  </span>
+                  {priorityLabels[value]}
+                </button>
+              ))}
+            </fieldset>
+            {mode === "advanced" && !planning && (
+              <label>
+                Дата выполнения
+                <input
+                  name="planned_date"
+                  type="date"
+                  defaultValue={task ? (task.planned_date ?? "") : day}
+                />
+              </label>
             )}
             <label className="editor-toggle">
               <input
@@ -398,7 +438,10 @@ function TaskEditor({
                   Удалить
                 </button>
               )}
-              <button className="editor-save" type="submit">
+              <button
+                className="editor-save action-pill action-green"
+                type="submit"
+              >
                 Сохранить
               </button>
             </div>

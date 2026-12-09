@@ -83,3 +83,23 @@ export function advance(
     endsAt: boundary,
   };
 }
+
+// Find the first work boundary at which this task is strictly over its estimate,
+// even if the browser wakes up several rounds later.
+export function reviewBoundary(
+  session: Session,
+  minutes: Durations,
+  since: number,
+  actualMinutes: number,
+  estimate: number,
+  now: number,
+) {
+  if (session.endsAt === null || session.endsAt > now) return null;
+  const crossing = since + Math.round((estimate - actualMinutes) * 60_000) + 1;
+  if (crossing > now) return null;
+  const atCrossing = advance(session, minutes, Math.max(since, crossing - 1));
+  const end = atCrossing.endsAt!;
+  const workEnd =
+    atCrossing.phase === "work" ? end : end + minutes.work * 60_000;
+  return workEnd <= now ? workEnd : null;
+}

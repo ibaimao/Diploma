@@ -89,6 +89,11 @@ function SettingsForm({
   close: () => void;
 }) {
   const [error, setError] = useState("");
+  const [draft, setDraft] = useState(() => ({
+    work: String(minutes.work),
+    short: String(minutes.short),
+    long: String(minutes.long),
+  }));
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -123,7 +128,8 @@ function SettingsForm({
           <input
             type="number"
             name={phase}
-            defaultValue={minutes[phase]}
+            value={draft[phase]}
+            onChange={(e) => setDraft({ ...draft, [phase]: e.target.value })}
             required
             min={1}
             max={limits[phase]}
@@ -133,10 +139,21 @@ function SettingsForm({
       ))}
       {error && <p role="alert">{error}</p>}
       <div className="editor-actions">
-        <button type="button" onClick={() => persist(defaults)}>
+        <button
+          className="action-pill action-blue"
+          type="button"
+          onClick={() => {
+            setDraft({
+              work: String(defaults.work),
+              short: String(defaults.short),
+              long: String(defaults.long),
+            });
+            setError("");
+          }}
+        >
           Сбросить настройки
         </button>
-        <button className="pom-save">Сохранить</button>
+        <button className="action-pill action-green">Сохранить</button>
       </div>
     </form>
   );

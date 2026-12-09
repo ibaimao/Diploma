@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useLocalNow } from "../../shared/time";
 import { X } from "lucide-react";
 import { priorityLabels } from "./taskModel";
 import type { Task } from "./types";
@@ -13,6 +14,7 @@ const timestamp = (at: string) =>
 
 export function TaskDetails({
   task,
+  runningSince,
   onClose,
   onEdit,
   onStart,
@@ -20,6 +22,7 @@ export function TaskDetails({
   error,
 }: {
   task: Task;
+  runningSince: number | null;
   onClose: () => void;
   onEdit: () => void;
   onStart: () => void;
@@ -32,6 +35,19 @@ export function TaskDetails({
     close.current?.focus();
     return () => previous?.focus({ preventScroll: true });
   }, []);
+  const now = useLocalNow();
+  const elapsed =
+    Math.round(task.actual_minutes * 60_000) +
+    (runningSince === null ? 0 : Math.max(0, now.getTime() - runningSince));
+  const estimate = (task.estimated_minutes ?? 0) * 60_000;
+  const tone = !estimate
+    ? undefined
+    : elapsed <= estimate
+      ? "elapsed-within"
+      : elapsed * 5 <= estimate * 6
+        ? "elapsed-over"
+        : "elapsed-late";
+  const seconds = Math.floor(elapsed / 1000);
   const deadline = task.deadline;
   return (
     <div className="task-details-overlay">
@@ -83,18 +99,21 @@ export function TaskDetails({
           ))}
           {task.estimated_minutes != null && (
             <>
-              <dt>Предполагаемая длительность</dt>
+              <dt>Планировалось</dt>
               <dd>{task.estimated_minutes} мин</dd>
             </>
           )}
-          {task.actual_minutes > 0 && (
+          <dt>Ушло</dt>
+          <dd className={tone}>
+            {Math.floor(seconds / 60)} мин
+            {seconds % 60 ? ` ${seconds % 60} с` : ""}
+          </dd>
+          {task.priority !== "none" && (
             <>
-              <dt>Затрачено времени</dt>
-              <dd>{task.actual_minutes} мин</dd>
+              <dt>Приоритет</dt>
+              <dd>{priorityLabels[task.priority]}</dd>
             </>
           )}
-          <dt>Приоритет</dt>
-          <dd>{priorityLabels[task.priority]}</dd>
           {task.category && (
             <>
               <dt>Категория</dt>
@@ -116,9 +135,18 @@ export function TaskDetails({
         </dl>
         {error && <p role="alert">{error}</p>}
         <div className="editor-actions">
-          <button onClick={onEdit}>Редактировать</button>
-          {!task.completed && <button onClick={onStart}>Начать работу</button>}
-          <button onClick={onToggle}>
+          <button className="action-pill action-blue" onClick={onEdit}>
+            Редактировать
+          </button>
+          {!task.completed && (
+            <button className="action-pill action-yellow" onClick={onStart}>
+              Начать работу
+            </button>
+          )}
+          <button
+            className={`action-pill ${task.completed ? "action-blue" : "action-green"}`}
+            onClick={onToggle}
+          >
             {task.completed ? "Вернуть в работу" : "Выполнить задачу"}
           </button>
         </div>

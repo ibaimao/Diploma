@@ -698,3 +698,26 @@ button.task-checkbox { border: 0; padding: 0; }
 .task-note { white-space: pre-wrap; }
 .title-count { justify-self: end; margin-top: -12px; }
 .task-dialog textarea { width: 100%; resize: vertical; font: inherit; color: inherit; border: 1px solid #aecbed; padding: 8px; border-radius: 10px; background: #fffdf4; }
+
+.priority-picker button { display: inline-flex; align-items: center; gap: .35em; background: transparent; color: inherit; font: inherit; border: 0; padding: .35em; }
+.priority-dot { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: 50%; color: #263a32; }
+.priority-low { background: #a6bf89; }
+.priority-medium { background: #efcb73; }
+.priority-high { background: #f08c80; }
+.priority-picker [aria-pressed="true"] .priority-dot { outline: 2px solid currentColor; outline-offset: 2px; }
+.elapsed-within { color: #387341; }
+.elapsed-over { color: #8a6600; }
+.elapsed-late { color: #b34032; }
+
+.editor-actions .action-pill {
+  border: 0;
+  border-radius: 999px;
+  background: var(--action-bg);
+  color: var(--action-text);
+  min-height: 36px;
+  padding: .42em 1.05em;
+  box-shadow: 0 3px 6px #847a652e;
+}
+.action-green { --action-bg: #b4c4a1; --action-text: #37492e; }
+.action-blue { --action-bg: #cee0f5; --action-text: #395d80; }
+.action-yellow { --action-bg: #f4d59e; --action-text: #654b29; }

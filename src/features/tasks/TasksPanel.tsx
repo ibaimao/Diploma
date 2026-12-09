@@ -3,15 +3,19 @@ import { Plus } from "lucide-react";
 import { TaskCard } from "./TaskCard";
 import { QuickTaskEditor } from "./TaskEditor";
 import { useTasks } from "./useTasks";
-import {
-  createTask,
-  toggleTask,
-  selectTasks,
-} from "./taskModel";
+import { createTask, selectTasks } from "./taskModel";
 import { localDay, useLocalNow } from "../../shared/time";
 import type { Task } from "./types";
 
-export function TasksPanel({ store, onOpen }: { store: ReturnType<typeof useTasks>; onOpen: (task: Task) => void }) {
+export function TasksPanel({
+  store,
+  onOpen,
+  onToggle,
+}: {
+  store: ReturnType<typeof useTasks>;
+  onOpen: (task: Task) => void;
+  onToggle: (task: Task) => void;
+}) {
   const now = useLocalNow();
   const day = localDay(now);
   const [editor, setEditor] = useState<"new" | null>(null);
@@ -25,7 +29,8 @@ export function TasksPanel({ store, onOpen }: { store: ReturnType<typeof useTask
       task={task}
       overdue={late}
       onOpen={() => onOpen(task)}
-      onToggle={() => change((current) => toggleTask(current, task.id))}
+      showIntervals={task.planned_date === day}
+      onToggle={() => onToggle(task)}
     />
   );
   return (

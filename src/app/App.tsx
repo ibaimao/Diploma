@@ -8,19 +8,20 @@ import {
 } from "../features/calendar/CalendarPanel";
 import { useTasks } from "../features/tasks/useTasks";
 import { PomodoroPanel } from "../features/timer/PomodoroPanel";
+import { CompletionQuestion } from "../features/timer/CompletionQuestion";
 import { usePomodoro } from "../features/timer/usePomodoro";
 import { PetRoomPlaceholder } from "../features/pet/PetRoomPlaceholder";
 import { FeaturePlaceholder } from "../shared/ui/FeaturePlaceholder";
 
 import { TaskDetails } from "../features/tasks/TaskDetails";
 import { AdvancedTaskEditor } from "../features/tasks/TaskEditor";
-import { editTask, deleteTask, toggleTask } from "../features/tasks/taskModel";
+import { editTask, deleteTask } from "../features/tasks/taskModel";
 import type { Task, TaskInput } from "../features/tasks/types";
 import { localDay } from "../shared/time";
 
 export function App() {
-  const pomodoro = usePomodoro();
   const taskStore = useTasks();
+  const pomodoro = usePomodoro(taskStore);
   const [section, setSection] = useState<Section>("tasks");
   const [selection, setSelection] = useState<{
     id: string;
@@ -61,7 +62,11 @@ export function App() {
             inert={Boolean(task && !selection?.edit)}
           >
             {section === "tasks" && (
-              <TasksPanel store={taskStore} onOpen={open} />
+              <TasksPanel
+                store={taskStore}
+                onOpen={open}
+                onToggle={pomodoro.toggleCompletion}
+              />
             )}
             {section === "calendar" && (
               <CalendarPanel
@@ -69,6 +74,7 @@ export function App() {
                 placement={placement}
                 setPlacement={setPlacement}
                 onOpen={open}
+                onToggle={pomodoro.toggleCompletion}
               />
             )}
             {section === "timer" && (
@@ -107,6 +113,9 @@ export function App() {
             ) : (
               <TaskDetails
                 task={task}
+                runningSince={
+                  task.id === pomodoro.taskId ? pomodoro.since : null
+                }
                 error={taskStore.error}
                 onClose={() => setSelection(null)}
                 onEdit={() => setSelection({ id: task.id, edit: true })}
@@ -115,14 +124,22 @@ export function App() {
                   navigate("timer");
                 }}
                 onToggle={() => {
-                  if (
-                    taskStore.change((current) => toggleTask(current, task.id))
-                  )
-                    setSelection(null);
+                  if (pomodoro.toggleCompletion(task)) setSelection(null);
                 }}
               />
             ))}
         </div>
+        {pomodoro.reviewTask && (
+          <CompletionQuestion
+            title={pomodoro.reviewTask.title}
+            error={taskStore.error}
+            onContinue={pomodoro.continueCycle}
+            onComplete={() =>
+              pomodoro.reviewTask &&
+              pomodoro.toggleCompletion(pomodoro.reviewTask)
+            }
+          />
+        )}
         <PetRoomPlaceholder />
       </main>
     </div>

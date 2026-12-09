@@ -8,7 +8,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { calendarEntries } from "./calendarEntries";
 import { DaySchedule } from "./DaySchedule";
 import { AdvancedTaskEditor, type PlanningMode } from "../tasks/TaskEditor";
-import { createTask, toggleTask, sortByDeadline } from "../tasks/taskModel";
+import { createTask, sortForSchedule } from "../tasks/taskModel";
 import type { Task } from "../tasks/types";
 import type { useTasks } from "../tasks/useTasks";
 import { localDay, localDateTime } from "../../shared/time";
@@ -34,10 +34,12 @@ export interface Placement {
 export function CalendarPanel({
   store,
   onOpen,
+  onToggle,
   placement,
   setPlacement,
 }: {
   onOpen: (task: Task) => void;
+  onToggle: (task: Task) => void;
   placement: Placement | null;
   setPlacement: (next: Placement | null) => void;
   store: ReturnType<typeof useTasks>;
@@ -90,7 +92,7 @@ export function CalendarPanel({
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
-  const sortedTasks = sortByDeadline(store.tasks);
+  const sortedTasks = sortForSchedule(store.tasks);
   function closeDay() {
     setDayOpen(false);
     requestAnimationFrame(() => {
@@ -340,9 +342,7 @@ export function CalendarPanel({
               onAdd={() => setAdding(true)}
               onClose={closeDay}
               onOpen={onOpen}
-              onToggle={(task) =>
-                store.change((current) => toggleTask(current, task.id))
-              }
+              onToggle={onToggle}
               onEvent={setEventEditor}
             >
               {feedback(true)}

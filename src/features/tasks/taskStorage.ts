@@ -1,5 +1,10 @@
 import type { Task, TaskPriority } from "./types";
-import { validateInput } from "./taskModel";
+import {
+  categoryLimit,
+  noteLimit,
+  textCharacters,
+  validateInput,
+} from "./taskModel";
 import { isInstant, isLocalDate } from "./taskDates";
 import { localDay } from "../../shared/time";
 
@@ -25,6 +30,7 @@ function parseTasks(value: unknown): Task[] {
       ids.has(task.id) ||
       typeof task.completed !== "boolean" ||
       (task.completed_on !== undefined && !isLocalDate(task.completed_on)) ||
+      (task.completed_at !== undefined && !isInstant(task.completed_at)) ||
       typeof task.actual_minutes !== "number" ||
       !Number.isFinite(task.actual_minutes) ||
       task.actual_minutes < 0 ||
@@ -50,6 +56,26 @@ function parseTasks(value: unknown): Task[] {
   }
   return value;
 }
+function clearOverlongText(value: unknown) {
+  if (!Array.isArray(value)) return value;
+  let changed = false;
+  const clean = value.map((item) => {
+    const task = record(item);
+    const clearCategory =
+      typeof task.category === "string" &&
+      textCharacters(task.category).length > categoryLimit;
+    const clearNote =
+      typeof task.note === "string" &&
+      textCharacters(task.note).length > noteLimit;
+    if (!clearCategory && !clearNote) return task;
+    changed = true;
+    const next = { ...task };
+    if (clearCategory) next.category = "";
+    if (clearNote) delete next.note;
+    return next;
+  });
+  return changed ? clean : value;
+}
 function migrateV1(value: unknown): Task[] {
   if (!Array.isArray(value))
     throw new Error("Некорректный старый список задач.");
@@ -60,36 +86,38 @@ function migrateV1(value: unknown): Task[] {
     blue: "none",
   };
   return parseTasks(
-    value.map((item) => {
-      const old = record(item);
-      if (
-        typeof old.deadline !== "string" ||
-        typeof old.color !== "string" ||
-        !Object.hasOwn(colorPriority, old.color) ||
-        typeof old.estimated_minutes !== "number" ||
-        old.estimated_minutes <= 0
-      )
-        throw new Error("Не удалось преобразовать старую задачу.");
-      const dateOnly = isLocalDate(old.deadline);
-      if (!dateOnly && !isInstant(old.deadline))
-        throw new Error("Некорректный старый срок выполнения.");
-      return {
-        id: old.id,
-        title: old.title,
-        category: old.category,
-        estimated_minutes: old.estimated_minutes,
-        actual_minutes: old.actual_minutes,
-        completed: old.completed,
-        priority: colorPriority[old.color],
-        planned_date: dateOnly
-          ? old.deadline
-          : localDay(new Date(old.deadline)),
-        deadline: dateOnly
-          ? { kind: "date", date: old.deadline }
-          : { kind: "datetime", at: old.deadline },
-        schedule_blocks: [],
-      };
-    }),
+    clearOverlongText(
+      value.map((item) => {
+        const old = record(item);
+        if (
+          typeof old.deadline !== "string" ||
+          typeof old.color !== "string" ||
+          !Object.hasOwn(colorPriority, old.color) ||
+          typeof old.estimated_minutes !== "number" ||
+          old.estimated_minutes <= 0
+        )
+          throw new Error("Не удалось преобразовать старую задачу.");
+        const dateOnly = isLocalDate(old.deadline);
+        if (!dateOnly && !isInstant(old.deadline))
+          throw new Error("Некорректный старый срок выполнения.");
+        return {
+          id: old.id,
+          title: old.title,
+          category: old.category,
+          estimated_minutes: old.estimated_minutes,
+          actual_minutes: old.actual_minutes,
+          completed: old.completed,
+          priority: colorPriority[old.color],
+          planned_date: dateOnly
+            ? old.deadline
+            : localDay(new Date(old.deadline)),
+          deadline: dateOnly
+            ? { kind: "date", date: old.deadline }
+            : { kind: "datetime", at: old.deadline },
+          schedule_blocks: [],
+        };
+      }),
+    ),
   );
 }
 export function createTaskRepository(
@@ -106,7 +134,14 @@ export function createTaskRepository(
         const data = JSON.parse(raw);
         if (data?.version !== 2)
           throw new Error("Неизвестный формат сохранения.");
-        return parseTasks(data.tasks);
+        const clean = clearOverlongText(data.tasks);
+        const tasks = parseTasks(clean);
+        if (clean !== data.tasks) {
+          const backup = TASKS_KEY + ".before-text-limits";
+          if (storage.getItem(backup) === null) storage.setItem(backup, raw);
+          save(tasks);
+        }
+        return tasks;
       }
       const legacy = storage.getItem(LEGACY_TASKS_KEY);
       if (legacy === null) return [];

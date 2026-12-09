@@ -216,7 +216,7 @@ async function advanced(props = {}) {
   );
 }
 function titles() {
-  return [...container.querySelectorAll(".task-card h3")].map(
+  return [...container.querySelectorAll(".task-card .task-title-button")].map(
     (node) => node.textContent,
   );
 }
@@ -295,7 +295,7 @@ test("Edit preserves ID and actual time, and priority automatically changes card
   for (const [priority, color] of Object.entries(model.priorityColors)) {
     await click("Открыть: Подготовить доклад");
     await click("Редактировать");
-    fill("priority", priority);
+    await click(model.priorityLabels[priority === "none" ? "low" : priority]);
     await save();
     assert.ok(container.querySelector(`.task-card--${color}`));
     assert.equal(stored().length, 1);
@@ -421,7 +421,7 @@ test("Advanced form has optional estimate/deadline, date-only deadline and indep
   assert.equal(container.querySelectorAll('[role="switch"]:checked').length, 0);
   fill("title", "Из календаря");
   fill("planned_date", "2027-02-10");
-  fill("priority", "high");
+  await click("Высокий");
   await click("Добавить срок выполнения");
   assert.equal(container.querySelector('[name="deadline_time"]'), null);
   fill("deadline_date", "2027-02-12");
@@ -1169,4 +1169,20 @@ test("The title limit applies to new and renamed tasks while legacy names round-
   const [edited] = model.editTask(repo.load(), legacy.id, { ...legacy, note: "Текст" });
   assert.equal(edited.title, legacy.title);
   assert.throws(() => model.editTask([edited], edited.id, { ...edited, title: title + "б" }), /120/);
+});
+
+test("Overlong legacy notes and categories are cleared independently with a restorable backup", () => {
+  const valid = model.createTask(input({ category: "А".repeat(40), note: "🙂".repeat(1000) }));
+  const raw = JSON.stringify({version: 2, tasks: [valid, { ...valid, id: "long-note", note: valid.note + "X" },
+    {...valid, id: "long-category", category: valid.category + "X" }]});
+  const repo = storage.createTaskRepository(window.localStorage);
+  window.localStorage.setItem(storage.TASKS_KEY, raw);
+  const cleaned = repo.load();
+  assert.equal(cleaned[0].note, valid.note);
+  assert.equal(cleaned[1].note, undefined);
+  assert.equal(cleaned[1].category, valid.category);
+  assert.equal(cleaned[2].note, valid.note);
+  assert.equal(cleaned[2].category, "");
+  assert.deepEqual(repo.load(), cleaned);
+  assert.equal(window.localStorage.getItem(storage.TASKS_KEY + ".before-text-limits"), raw);
 });

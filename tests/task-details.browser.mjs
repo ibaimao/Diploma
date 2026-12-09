@@ -16,6 +16,20 @@ try {
     await page.clock.install({ time: new Date("2026-12-08T10:00:00Z") });
     await page.goto(process.env.APP_URL ?? "http://localhost:5173");
     const button = (name) => page.getByRole("button", { name, exact: true });
+    async function checkPill(name, color) {
+      const style = await button(name).evaluate((el) => {
+        const css = getComputedStyle(el);
+        return [
+          css.backgroundColor,
+          css.borderRadius,
+          el.getBoundingClientRect().right <= innerWidth,
+        ];
+      });
+      assert.deepEqual(style, [color, "999px", true]);
+    }
+    const green = "rgb(180, 196, 161)",
+      blue = "rgb(206, 224, 245)",
+      yellow = "rgb(244, 213, 158)";
     const input = (name) => page.locator(`[name="${name}"]`);
     const card = page.getByRole("dialog", { name: "Карточка задачи" });
     const settings = () => button("Настройки Pomodoro").click();
@@ -43,6 +57,8 @@ try {
       ),
     );
     await settings();
+    await checkPill("Сбросить настройки", blue);
+    await checkPill("Сохранить", green);
     for (const [phase, max] of [
       ["work", 60],
       ["short", 60],
@@ -68,6 +84,13 @@ try {
     await button("Старт").click();
     await settings();
     await button("Сбросить настройки").click();
+    assert.equal(await input("work").inputValue(), "25");
+    await button("Закрыть окно").click();
+    assert.deepEqual(await durations(), { work: 60, short: 60, long: 90 });
+    await settings();
+    assert.equal(await input("work").inputValue(), "60");
+    await button("Сбросить настройки").click();
+    await button("Сохранить").click();
     assert.deepEqual(await durations(), { work: 25, short: 5, long: 15 });
     await button("Пауза").waitFor();
     await button("Сброс").click();
@@ -75,6 +98,7 @@ try {
 
     await button("Задачи на день").click();
     await button("Добавить задачу").click();
+    await checkPill("Сохранить", green);
     await paste(input("title"), "Я".repeat(121));
     assert.equal((await input("title").inputValue()).length, 120);
     await page.getByText("120 / 120", { exact: true }).waitFor();
@@ -82,6 +106,16 @@ try {
     const note = "Страницы 8–19\nВыписать понятия";
     await input("title").fill(title);
     await page.getByRole("switch", { name: "Добавить заметку" }).check();
+    await paste(input("note"), "ж".repeat(1001));
+    assert.equal((await input("note").inputValue()).length, 1000);
+    await page.getByText("1000 / 1000", { exact: true }).waitFor();
+    await paste(input("category"), "ж".repeat(41));
+    assert.equal((await input("category").inputValue()).length, 40);
+    await page.getByText("40 / 40", { exact: true }).waitFor();
+    await button("Средний").click();
+    await button("Средний").click();
+    assert.equal(await button("Средний").getAttribute("aria-pressed"), "false");
+    await button("Высокий").click();
     await input("note").fill(note);
     await page
       .getByRole("switch", { name: "Добавить время выполнения" })
@@ -91,6 +125,10 @@ try {
     await page.reload();
     await openTask(title);
     await card.getByText(note).waitFor();
+    await card.getByText("Высокий", { exact: true }).waitFor();
+    await checkPill("Начать работу", yellow);
+    await checkPill("Редактировать", blue);
+    await checkPill("Выполнить задачу", green);
     await card.getByRole("button", { name: "Начать работу" }).click();
     await button("Пауза").waitFor();
     await button(`Выбрать задачу: ${title}`).waitFor();
@@ -100,6 +138,7 @@ try {
     const frame = await page.locator(".paper-frame").boundingBox();
     assert(box.x >= frame.x && box.x + box.width <= frame.x + frame.width + 1);
     await card.getByRole("button", { name: "Редактировать" }).click();
+    await checkPill("Сохранить", green);
     await paste(input("title"), "Б".repeat(121));
     assert.equal((await input("title").inputValue()).length, 120);
     await input("title").fill(title);

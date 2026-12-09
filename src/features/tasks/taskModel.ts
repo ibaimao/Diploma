@@ -9,10 +9,12 @@ export const priorityColors: Record<TaskPriority, TaskColor> = {
   low: "sage",
   none: "blue",
 };
+export const categoryLimit = 40;
+export const noteLimit = 1000;
 export const titleLimit = 120;
 const segmenter = new Intl.Segmenter("ru", { granularity: "grapheme" });
-export function titleCharacters(title: string) {
-  return Array.from(segmenter.segment(title), (part) => part.segment);
+export function textCharacters(value: string) {
+  return Array.from(segmenter.segment(value), (part) => part.segment);
 }
 export const priorityLabels = {
   high: "Высокий",
@@ -29,7 +31,7 @@ export function validateInput(
     throw new Error("Введите название задачи.");
   if (
     input.title !== originalTitle &&
-    titleCharacters(input.title).length > titleLimit
+    textCharacters(input.title).length > titleLimit
   )
     throw new Error(
       `Название задачи должно содержать не более ${titleLimit} символов.`,
@@ -38,6 +40,11 @@ export function validateInput(
     throw new Error("Проверьте текст заметки.");
   if (typeof input.category !== "string")
     throw new Error("Некорректная категория.");
+  if (
+    textCharacters(input.category).length > categoryLimit ||
+    textCharacters(input.note ?? "").length > noteLimit
+  )
+    throw new Error("Проверьте длину категории и заметки.");
   if (input.planned_date !== null && !isLocalDate(input.planned_date))
     throw new Error("Укажите дату дела.");
   if (
@@ -124,13 +131,14 @@ export function editTask(tasks: Task[], id: string, input: TaskInput): Task[] {
   return next;
 }
 export function toggleTask(tasks: Task[], id: string): Task[] {
-  const today = localDay(new Date());
+  const now = new Date();
   return tasks.map((task) =>
     task.id === id
       ? {
           ...task,
           completed: !task.completed,
-          completed_on: task.completed ? undefined : today,
+          completed_on: task.completed ? undefined : localDay(now),
+          completed_at: task.completed ? undefined : now.toISOString(),
         }
       : task,
   );
@@ -152,15 +160,39 @@ export function sortByDeadline(tasks: Task[]) {
     return aTime === bTime ? 0 : aTime < bTime ? -1 : 1;
   });
 }
+const priorityOrder: Record<TaskPriority, number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+  none: 3,
+};
+export function sortForSchedule(tasks: Task[], today?: string) {
+  const start = (task: Task) =>
+    today && task.planned_date !== today
+      ? Infinity
+      : task.schedule_blocks.reduce(
+          (first, block) => Math.min(first, Date.parse(block.starts_at)),
+          Infinity,
+        );
+  return sortByDeadline(tasks).sort((a, b) => {
+    const first = start(a),
+      second = start(b);
+    if (first !== second) return first - second;
+    return priorityOrder[a.priority] - priorityOrder[b.priority];
+  });
+}
+
 export function selectTasks(tasks: Task[], day: string, now: Date) {
   const sorted = sortByDeadline(tasks);
   return {
-    daily: sorted.filter(
-      (task) =>
-        task.planned_date !== null &&
-        task.planned_date <= day &&
-        !task.completed &&
-        !isOverdue(task, now),
+    daily: sortForSchedule(
+      tasks.filter(
+        (task) =>
+          (task.planned_date === null || task.planned_date <= day) &&
+          !task.completed &&
+          !isOverdue(task, now),
+      ),
+      day,
     ),
     overdue: sorted.filter((task) => isOverdue(task, now)),
     completed: sorted.filter(
