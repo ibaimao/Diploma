@@ -13,6 +13,63 @@ import {
 import { exactDeadline } from "./taskDates";
 import { localDay, localDateTime } from "../../shared/time";
 
+function LimitedTextField({
+  name,
+  label,
+  value,
+  onChange,
+  limit,
+}: {
+  name: "title" | "category" | "note";
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  limit: number;
+}) {
+  const [overLimit, setOverLimit] = useState(false);
+  const hintId = `task-${name}-limit`;
+  const props = {
+    name,
+    defaultValue: value,
+    "aria-describedby": overLimit ? hintId : undefined,
+    onInput(event: FormEvent<HTMLInputElement | HTMLTextAreaElement>) {
+      const field = event.currentTarget;
+      const characters = textCharacters(field.value);
+      const tooLong = characters.length > limit;
+      setOverLimit(tooLong);
+      if (tooLong) {
+        // Older titles may exceed the limit. Allow shortening them incrementally.
+        const oldLength = name === "title" ? textCharacters(value).length : 0;
+        if (oldLength <= limit)
+          field.value = characters.slice(0, limit).join("");
+        else if (characters.length > oldLength) field.value = value;
+      }
+      onChange(field.value);
+    },
+  };
+  return (
+    <>
+      <label>
+        {label}
+        {name === "note" ? (
+          <textarea {...props} rows={3} />
+        ) : (
+          <input
+            {...props}
+            required={name === "title"}
+            autoFocus={name === "title"}
+          />
+        )}
+      </label>
+      {overLimit && (
+        <small id={hintId} className="field-limit" role="status">
+          Максимальная длина — {limit} символов.
+        </small>
+      )}
+    </>
+  );
+}
+
 export type PlanningMode = "manual" | "assisted";
 interface EditorProps {
   task?: Task;
@@ -48,7 +105,6 @@ function TaskEditor({
   );
   const [error, setError] = useState("");
   const [title, setTitle] = useState(task?.title ?? "");
-  const titleLength = textCharacters(title).length;
   const [withNote, setWithNote] = useState(Boolean(task?.note));
   const [note, setNote] = useState(task?.note ?? "");
   const [category, setCategory] = useState(task?.category ?? "");
@@ -177,6 +233,7 @@ function TaskEditor({
             <p>«{task?.title}» будет удалена.</p>
             <div className="editor-actions">
               <button
+                className="action-pill action-yellow"
                 type="button"
                 onClick={() => {
                   setError("");
@@ -186,6 +243,7 @@ function TaskEditor({
                 Вернуться к задаче
               </button>
               <button
+                className="action-pill action-red"
                 type="button"
                 onClick={() => {
                   if (onDelete?.()) onClose();
@@ -198,31 +256,13 @@ function TaskEditor({
           </>
         ) : (
           <>
-            <label>
-              Название задачи
-              <input
-                name="title"
-                required
-                autoFocus
-                defaultValue={title}
-                onInput={(event) => {
-                  const field = event.currentTarget;
-                  const characters = textCharacters(field.value);
-                  // Allow an existing overlong title to be shortened incrementally.
-                  if (
-                    characters.length > titleLimit &&
-                    titleLength <= titleLimit
-                  ) {
-                    field.value = characters.slice(0, titleLimit).join("");
-                  }
-                  setTitle(field.value);
-                }}
-                aria-describedby="task-title-count"
-              />
-            </label>
-            <small id="task-title-count" className="title-count">
-              {titleLength} / {titleLimit}
-            </small>
+            <LimitedTextField
+              name="title"
+              label="Название задачи"
+              value={title}
+              onChange={setTitle}
+              limit={titleLimit}
+            />
             <label className="editor-toggle">
               <input
                 type="checkbox"
@@ -233,46 +273,21 @@ function TaskEditor({
               Добавить заметку
             </label>
             {withNote && (
-              <label>
-                Заметка
-                <textarea
-                  name="note"
-                  rows={3}
-                  value={note}
-                  aria-describedby="note-count"
-                  onChange={(e) =>
-                    setNote(
-                      textCharacters(e.target.value)
-                        .slice(0, noteLimit)
-                        .join(""),
-                    )
-                  }
-                />
-              </label>
-            )}
-            {withNote && (
-              <small id="note-count" className="title-count">
-                {textCharacters(note).length} / {noteLimit}
-              </small>
-            )}
-            <label>
-              Категория (необязательно)
-              <input
-                name="category"
-                aria-describedby="category-count"
-                value={category}
-                onChange={(e) =>
-                  setCategory(
-                    textCharacters(e.target.value)
-                      .slice(0, categoryLimit)
-                      .join(""),
-                  )
-                }
+              <LimitedTextField
+                name="note"
+                label="Заметка"
+                value={note}
+                onChange={setNote}
+                limit={noteLimit}
               />
-            </label>
-            <small id="category-count" className="title-count">
-              {textCharacters(category).length} / {categoryLimit}
-            </small>
+            )}
+            <LimitedTextField
+              name="category"
+              label="Категория (необязательно)"
+              value={category}
+              onChange={setCategory}
+              limit={categoryLimit}
+            />
             <fieldset className="priority-picker">
               <legend>Приоритет</legend>
               {(["low", "medium", "high"] as const).map((value) => (
@@ -289,7 +304,7 @@ function TaskEditor({
                     className={`priority-dot priority-${value}`}
                     aria-hidden="true"
                   >
-                    {priority === value ? "✓" : ""}
+                    <span>✓</span>
                   </span>
                   {priorityLabels[value]}
                 </button>
@@ -429,6 +444,7 @@ function TaskEditor({
             <div className="editor-actions">
               {task && onDelete && (
                 <button
+                  className="action-pill action-red"
                   type="button"
                   onClick={() => {
                     setError("");
@@ -448,11 +464,19 @@ function TaskEditor({
             {task && onReschedule && (
               <fieldset>
                 <legend>Изменить расписание</legend>
-                <div className="editor-actions">
-                  <button type="submit" value="manual">
+                <div className="editor-actions reschedule-actions">
+                  <button
+                    className="action-pill action-blue"
+                    type="submit"
+                    value="manual"
+                  >
                     Изменить дату выполнения вручную
                   </button>
-                  <button type="submit" value="assisted">
+                  <button
+                    className="action-pill action-blue"
+                    type="submit"
+                    value="assisted"
+                  >
                     Помочь подобрать время
                   </button>
                 </div>

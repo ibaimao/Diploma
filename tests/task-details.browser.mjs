@@ -99,23 +99,60 @@ try {
     await button("Задачи на день").click();
     await button("Добавить задачу").click();
     await checkPill("Сохранить", green);
+    assert.equal(await page.locator(".field-limit").count(), 0);
+    await input("title").fill("Я".repeat(120));
+    assert.equal(await page.locator(".field-limit").count(), 0);
+    await input("title").press("A");
+    await page.getByText("Максимальная длина — 120 символов.").waitFor();
     await paste(input("title"), "Я".repeat(121));
     assert.equal((await input("title").inputValue()).length, 120);
-    await page.getByText("120 / 120", { exact: true }).waitFor();
+    await page
+      .getByText("Максимальная длина — 120 символов.", { exact: true })
+      .waitFor();
     const title = "Прочитать главу";
     const note = "Страницы 8–19\nВыписать понятия";
     await input("title").fill(title);
+    assert.equal(await page.locator("#task-title-limit").count(), 0);
     await page.getByRole("switch", { name: "Добавить заметку" }).check();
     await paste(input("note"), "ж".repeat(1001));
     assert.equal((await input("note").inputValue()).length, 1000);
-    await page.getByText("1000 / 1000", { exact: true }).waitFor();
+    await page
+      .getByText("Максимальная длина — 1000 символов.", { exact: true })
+      .waitFor();
     await paste(input("category"), "ж".repeat(41));
     assert.equal((await input("category").inputValue()).length, 40);
-    await page.getByText("40 / 40", { exact: true }).waitFor();
-    await button("Средний").click();
-    await button("Средний").click();
-    assert.equal(await button("Средний").getAttribute("aria-pressed"), "false");
-    await button("Высокий").click();
+    await page
+      .getByText("Максимальная длина — 40 символов.", { exact: true })
+      .waitFor();
+    const picker = page.locator(".priority-picker");
+    await picker.scrollIntoViewIfNeeded();
+    const pickerGeometry = () =>
+      picker.evaluate((el) => {
+        const dialog = el.closest("dialog");
+        return [
+          dialog.scrollTop,
+          ...[
+            dialog,
+            el,
+            el.nextElementSibling,
+            ...el.querySelectorAll("button"),
+          ].flatMap((node) => {
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return [x, y, width, height];
+          }),
+        ];
+      });
+    const before = await pickerGeometry();
+    for (const priority of [
+      "Низкий",
+      "Средний",
+      "Высокий",
+      "Высокий",
+      "Высокий",
+    ]) {
+      await button(priority).click();
+      assert.deepEqual(await pickerGeometry(), before);
+    }
     await input("note").fill(note);
     await page
       .getByRole("switch", { name: "Добавить время выполнения" })
@@ -129,6 +166,30 @@ try {
     await checkPill("Начать работу", yellow);
     await checkPill("Редактировать", blue);
     await checkPill("Выполнить задачу", green);
+    const actions = card.locator(".task-details-actions button");
+    assert.equal(await actions.count(), 3);
+    assert.ok(
+      await actions.evaluateAll((buttons) => {
+        const boxes = buttons.map((el) => el.getBoundingClientRect());
+        return buttons.every((el, i) => {
+          const box = boxes[i];
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          const lines = [...text.getClientRects()];
+          return (
+            box.y === boxes[0].y &&
+            (i === 0 || boxes[i - 1].right <= box.left) &&
+            lines.every(
+              (line) => line.left >= box.left && line.right <= box.right,
+            ) &&
+            box.right <= innerWidth &&
+            box.left >= 0
+          );
+        });
+      }),
+    );
+    await card.getByText("Запланировано", { exact: true }).waitFor();
+    assert.equal(await card.getByText("Затрачено").count(), 0);
     await card.getByRole("button", { name: "Начать работу" }).click();
     await button("Пауза").waitFor();
     await button(`Выбрать задачу: ${title}`).waitFor();
@@ -201,6 +262,19 @@ try {
         !labels.includes("Срок выполнения"),
     );
     await card.getByRole("button", { name: "Редактировать" }).click();
+    await checkPill("Изменить дату выполнения вручную", blue);
+    await checkPill("Помочь подобрать время", blue);
+    const scheduling = page.locator(".reschedule-actions");
+    const left = (await scheduling.boundingBox()).x;
+    for (const action of await scheduling.getByRole("button").all()) {
+      assert.equal((await action.boundingBox()).x, left);
+    }
+    const red = "rgb(239, 160, 149)";
+    await checkPill("Удалить", red);
+    await button("Удалить").click();
+    await checkPill("Вернуться к задаче", yellow);
+    await checkPill("Удалить навсегда", red);
+    await button("Вернуться к задаче").click();
     await input("category").fill("Учёба");
     await button("Сохранить").click();
     [task] = await savedTasks();

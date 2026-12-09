@@ -113,9 +113,6 @@ export function App() {
             ) : (
               <TaskDetails
                 task={task}
-                runningSince={
-                  task.id === pomodoro.taskId ? pomodoro.since : null
-                }
                 error={taskStore.error}
                 onClose={() => setSelection(null)}
                 onEdit={() => setSelection({ id: task.id, edit: true })}

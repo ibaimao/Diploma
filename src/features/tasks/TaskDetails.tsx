@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { useLocalNow } from "../../shared/time";
 import { X } from "lucide-react";
 import { priorityLabels } from "./taskModel";
 import type { Task } from "./types";
@@ -14,7 +13,6 @@ const timestamp = (at: string) =>
 
 export function TaskDetails({
   task,
-  runningSince,
   onClose,
   onEdit,
   onStart,
@@ -22,7 +20,6 @@ export function TaskDetails({
   error,
 }: {
   task: Task;
-  runningSince: number | null;
   onClose: () => void;
   onEdit: () => void;
   onStart: () => void;
@@ -35,10 +32,7 @@ export function TaskDetails({
     close.current?.focus();
     return () => previous?.focus({ preventScroll: true });
   }, []);
-  const now = useLocalNow();
-  const elapsed =
-    Math.round(task.actual_minutes * 60_000) +
-    (runningSince === null ? 0 : Math.max(0, now.getTime() - runningSince));
+  const elapsed = Math.round(task.actual_minutes * 60_000);
   const estimate = (task.estimated_minutes ?? 0) * 60_000;
   const tone = !estimate
     ? undefined
@@ -70,6 +64,26 @@ export function TaskDetails({
             <X />
           </button>
         </div>
+        {(task.estimated_minutes !== null || elapsed > 0) && (
+          <dl className="task-times">
+            {task.estimated_minutes !== null && (
+              <div>
+                <dt>{task.completed ? "Планировалось" : "Запланировано"}</dt>
+                <dd>{task.estimated_minutes} мин</dd>
+              </div>
+            )}
+            {elapsed > 0 && (
+              <div>
+                <dt>Затрачено</dt>
+                <dd className={tone}>
+                  {seconds === 0
+                    ? "Меньше секунды"
+                    : `${Math.floor(seconds / 60)} мин${seconds % 60 ? ` ${seconds % 60} с` : ""}`}
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
         <dl>
           <dt>Статус</dt>
           <dd>{task.completed ? "Выполнена" : "В работе"}</dd>
@@ -97,17 +111,6 @@ export function TaskDetails({
               </dd>
             </div>
           ))}
-          {task.estimated_minutes != null && (
-            <>
-              <dt>Планировалось</dt>
-              <dd>{task.estimated_minutes} мин</dd>
-            </>
-          )}
-          <dt>Ушло</dt>
-          <dd className={tone}>
-            {Math.floor(seconds / 60)} мин
-            {seconds % 60 ? ` ${seconds % 60} с` : ""}
-          </dd>
           {task.priority !== "none" && (
             <>
               <dt>Приоритет</dt>
@@ -134,7 +137,7 @@ export function TaskDetails({
           )}
         </dl>
         {error && <p role="alert">{error}</p>}
-        <div className="editor-actions">
+        <div className="editor-actions task-details-actions">
           <button className="action-pill action-blue" onClick={onEdit}>
             Редактировать
           </button>

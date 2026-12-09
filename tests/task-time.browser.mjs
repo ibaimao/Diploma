@@ -108,16 +108,37 @@ try {
     ["Больше 20%", "late"],
   ]) {
     await open(name);
+    const planned = await card
+      .getByText("Запланировано", { exact: true })
+      .boundingBox();
+    const spent = await card
+      .getByText("Затрачено", { exact: true })
+      .boundingBox();
+    assert.equal(planned.y, spent.y);
+    assert(planned.x + planned.width <= spent.x);
     assert.equal(
       await card
         .locator("dt")
-        .filter({ hasText: "Ушло" })
+        .filter({ hasText: "Затрачено" })
         .locator("+ dd")
         .getAttribute("class"),
       "elapsed-" + tone,
     );
     await close();
   }
+  await open("Первым");
+  assert.equal(await card.locator(".task-times").count(), 0);
+  await btn("Выполнить задачу").click();
+  await open("Первым");
+  assert.equal(await card.locator(".task-times").count(), 0);
+  await close();
+  await open("Высокий");
+  await card.getByText("Запланировано", { exact: true }).waitFor();
+  await btn("Выполнить задачу").click();
+  await open("Высокий");
+  await card.getByText("Планировалось", { exact: true }).waitFor();
+  assert.equal(await card.getByText("Затрачено", { exact: true }).count(), 0);
+  await btn("Вернуть в работу").click();
   await open("Высокий");
   await btn("Начать работу").click();
   await skip(15000);
@@ -143,6 +164,14 @@ try {
   await skip(120000);
   await btn("Да").click();
   await tick("Высокий", 300000, true);
+  await open("Высокий");
+  await card.getByText("Планировалось", { exact: true }).waitFor();
+  await card.getByText("Затрачено", { exact: true }).waitFor();
+  assert.equal(
+    await card.getByText("Запланировано", { exact: true }).count(),
+    0,
+  );
+  await close();
 
   // A delayed callback spans all four rounds, three short breaks and half a long break.
   await open("Без оценки");
@@ -161,6 +190,7 @@ try {
   await btn("Задачи на день").click();
   await open("Без оценки");
   await card.getByText("9 мин 23 с").waitFor();
+  await card.getByText("Затрачено", { exact: true }).waitFor();
   assert.equal(await card.getByText("Планировалось").count(), 0);
   assert.equal(await card.getByText("Приоритет").count(), 0);
   assert.equal(await card.getByText("9 мин 23 с").getAttribute("class"), null);

@@ -197,7 +197,6 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
     session,
     minutes,
     taskId,
-    since: since.current,
     reviewTask: reviewing ? selected : null,
     setTaskId: selectTask,
     startTask: (id: string) => selectTask(id, true),
