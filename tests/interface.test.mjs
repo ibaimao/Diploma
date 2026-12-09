@@ -1128,6 +1128,7 @@ test("Pomodoro restores the correct phase after several cycles in the background
   const cycleMinutes = 4 * 25 + 3 * 5 + 15;
   const now = start + (2 * cycleMinutes + 27) * minute;
   assert.deepEqual(advance(session, defaults, now), {
+    started: true,
     phase: "short",
     round: 1,
     remaining: 3 * minute,

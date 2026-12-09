@@ -12,7 +12,7 @@
     "typecheck": "tsc -b",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test:browser": "node tests/calendar.browser.mjs && node tests/pomodoro.browser.mjs"
+    "test:browser": "node tests/calendar.browser.mjs && node tests/pomodoro.browser.mjs && node tests/pomodoro-sounds.browser.mjs"
   },
   "dependencies": {
     "@fullcalendar/core": "^6.1.22",

@@ -31,6 +31,7 @@ export function readDurations(): Durations {
 }
 
 export interface Session {
+  started: boolean;
   phase: Phase;
   round: number;
   duration: number;
@@ -41,6 +42,7 @@ export interface Session {
 export function freshSession(minutes: Durations): Session {
   const duration = minutes.work * 60_000;
   return {
+    started: false,
     phase: "work",
     round: 1,
     duration,
@@ -71,6 +73,7 @@ export function advance(
   } while (boundary <= now);
   const duration = minutes[phase] * 60_000;
   return {
+    started: true,
     phase,
     round,
     duration,

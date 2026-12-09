@@ -47,17 +47,18 @@
   width: 70%;
 }
 .pom-center {
+  --dial-size: max(120px, min(55cqw, 57cqh));
+  --marker-size: clamp(38px, calc(var(--dial-size) * 0.22), 72px);
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2.4cqh;
-  padding: 4.5cqh 0 2.8cqh;
+  gap: calc(var(--marker-size) / 2 + 5px);
+  padding: calc(var(--marker-size) / 2) 0 2.8cqh;
 }
 .pom-dial {
-  width: min(55cqw, 57cqh);
-  min-width: 120px;
+  width: var(--dial-size);
   aspect-ratio: 1;
   display: grid;
   place-items: center;
@@ -86,12 +87,18 @@
 }
 .pom-marker {
   position: absolute;
-  width: 22%;
+  display: grid;
+  pointer-events: none;
+  width: var(--marker-size);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
 }
 .pom-marker .pom-art {
   width: 100%;
+}
+.pom-short .pom-marker img,
+.pom-long .pom-marker img {
+  transform: scale(1.9);
 }
 .pom-count {
   font-size: clamp(33px, min(13.4cqw, 14.5cqh), 98px);
