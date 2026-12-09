@@ -113,7 +113,7 @@ p {
 }
 .tasks-header h1 {
   display: grid;
-  grid-template-columns: .08fr 1fr .31fr;
+  grid-template-columns: .65em 1fr .31fr;
   width: max-content;
   max-width: 100%;
   padding: 0.6cqw 0;
@@ -358,7 +358,7 @@ p {
     inset: 0 4cqw auto;
   }
   .tasks-header h1 {
-    grid-template-columns: .09fr 1fr .19fr;
+    grid-template-columns: .65em 1fr .19fr;
     padding: 1.5cqw 0;
     border-radius: 6cqw;
     font-size: 5.3cqw;
@@ -520,7 +520,7 @@ button.task-checkbox { border: 0; padding: 0; }
 .task-dialog select { width: 100%; font: inherit; padding: 8px; color: #486d8b; background: #fffdf4; border: 1px solid #aecbed; border-radius: 10px; }
 .task-dialog select:focus-visible { outline: 3px solid #527f9f; outline-offset: 1px; }
 
-.all-complete { color: #47723e; font-size: clamp(17px, 1.9cqw, 28px); }
+.all-complete { margin-bottom: clamp(12px, 1.4cqw, 22px); color: #47723e; font-size: clamp(17px, 1.9cqw, 28px); }
 .calendar-content { color: #4c657e; }
 .calendar-content .tasks-header h1 { color: #fffdf4; }
 .calendar-modes {
@@ -619,6 +619,7 @@ button.task-checkbox { border: 0; padding: 0; }
   line-height: 1.15;
 }
 .calendar-paper .fc-event-title { overflow-wrap: anywhere; }
+.fc-dayGridMonth-view .fc-daygrid-event .fc-event-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .calendar-completed { opacity: .7; text-decoration: line-through; }
 .calendar-paper .fc-daygrid-day-number { color: inherit; }
 .calendar-paper .fc-daygrid-day { cursor: pointer; }
@@ -644,6 +645,10 @@ button.task-checkbox { border: 0; padding: 0; }
   padding: clamp(12px, 1.4cqw, 24px);
   background: #fcf8ee;
   overflow-wrap: anywhere;
+}
+@media (min-width: 761px) {
+  .day-overlay { align-items: center; justify-content: center; }
+  .day-overlay .day-schedule { flex: none; width: 75%; height: 75%; }
 }
 .day-schedule > * + * { margin-top: 12px; }
 .day-heading {

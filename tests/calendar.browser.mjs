@@ -214,7 +214,7 @@ for (const width of [320, 390, 760, 1118, 1440]) {
     );
   }
   let position;
-  let referenceRatio;
+  let referenceInset;
   for (const tab of [
     "Задачи на день",
     "Календарь",
@@ -228,16 +228,9 @@ for (const width of [320, 390, 760, 1118, 1440]) {
       .click();
     const header = page.locator(".tasks-header h1");
     const box = await header.boundingBox();
-    const ratio = await header.evaluate((e) => {
-      const range = document.createRange();
-      range.selectNodeContents(e.querySelector("span"));
-      return e.clientWidth / range.getBoundingClientRect().width;
-    });
-    referenceRatio ??= ratio;
-    assert(
-      Math.abs(ratio - referenceRatio) < 0.04,
-      `Title proportions on ${tab} at ${width}px: ${ratio} / ${referenceRatio}`,
-    );
+    const inset = await header.evaluate(e => e.querySelector("span").getBoundingClientRect().left - e.getBoundingClientRect().left);
+    referenceInset ??= inset;
+    assert(Math.abs(inset - referenceInset) < 1);
     const center = box.y + box.height / 2;
     if (position) {
       assert(

@@ -4,11 +4,13 @@ import type { Section } from "./Navigation";
 import { TasksPanel } from "../features/tasks/TasksPanel";
 import { CalendarPanel } from "../features/calendar/CalendarPanel";
 import { useTasks } from "../features/tasks/useTasks";
-import { TimerPlaceholder } from "../features/timer/TimerPlaceholder";
+import { PomodoroPanel } from "../features/timer/PomodoroPanel";
+import { usePomodoro } from "../features/timer/usePomodoro";
 import { PetRoomPlaceholder } from "../features/pet/PetRoomPlaceholder";
 import { FeaturePlaceholder } from "../shared/ui/FeaturePlaceholder";
 
 export function App() {
+  const pomodoro = usePomodoro();
   const taskStore = useTasks();
   const [section, setSection] = useState<Section>("tasks");
   return (
@@ -23,14 +25,24 @@ export function App() {
       >
         <p id="prototype-description" className="sr-only">
           Задачи сохраняются в этом браузере. В календаре можно вручную
-          планировать задачи. В комнате показана иллюстрация кота.
-          Таймер, награды и магазин пока не реализованы.
+          планировать задачи. В комнате показана иллюстрация кота. Таймер
+          Pomodoro помогает чередовать работу и перерывы.
         </p>
         <Navigation active={section} onSelect={setSection} />
         <div id="main-content" className="workspace" tabIndex={-1}>
           {section === "tasks" && <TasksPanel store={taskStore} />}
-          {section === "calendar" && <CalendarPanel store={taskStore} />}
-          {section === "timer" && <TimerPlaceholder />}
+          {section === "calendar" && (
+            <CalendarPanel
+              store={taskStore}
+              onStartWork={(id) => {
+                pomodoro.startTask(id);
+                setSection("timer");
+              }}
+            />
+          )}
+          {section === "timer" && (
+            <PomodoroPanel tasks={taskStore.tasks} timer={pomodoro} />
+          )}
           {section === "rewards" && (
             <FeaturePlaceholder
               title="Задания за монетки"

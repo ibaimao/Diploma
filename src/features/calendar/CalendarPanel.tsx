@@ -33,7 +33,9 @@ import { EventEditor } from "./EventEditor";
 
 export function CalendarPanel({
   store,
+  onStartWork,
 }: {
+  onStartWork: (id: string) => void;
   store: ReturnType<typeof useTasks>;
 }) {
   const calendar = useRef<FullCalendar>(null);
@@ -421,6 +423,7 @@ export function CalendarPanel({
           extraActions={
             editor === "new" ? undefined : (
               <>
+                {!editor.completed && <button type="button" onClick={() => onStartWork(editor.id)}>Начать работу</button>}
                 <button
                   type="button"
                   onClick={() => {

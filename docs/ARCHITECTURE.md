@@ -33,7 +33,9 @@ src/
     calendar/
       CalendarPlaceholder.tsx
     timer/
-      TimerPlaceholder.tsx
+      PomodoroPanel.tsx
+      usePomodoro.ts
+      pomodoro.ts
     statistics/
       StatisticsPlaceholder.tsx
     pet/
@@ -85,7 +87,7 @@ tests/
 | Аккаунты и данные | Отсутствуют                   | Supabase Auth, PostgreSQL, RLS                         |
 | Календарь         | Экран-заглушка                | Бесплатные стандартные компоненты FullCalendar         |
 | Планирование      | Отсутствует                   | Отдельный модуль TypeScript с проверкой ограничений    |
-| Учёт времени      | Экран-заглушка                | Pomodoro 25/5, реальные рабочие сессии                 |
+| Учёт времени      | Pomodoro и его настройки      | Учёт реальных рабочих сессий                 |
 | Статистика        | Экран-заглушка                | История и рекомендации на основе фактического времени  |
 | Питомец           | JPEG-иллюстрация                  | Blender → GLB → React Three Fiber / Drei               |
 | Размещение        | Только локальная разработка   | Cloudflare Pages, результат сборки `dist`              |

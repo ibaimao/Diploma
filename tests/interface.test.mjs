@@ -123,7 +123,6 @@ test("The pet room shows the supplied cat picture with a text alternative", () =
 });
 
 for (const label of [
-  "Таймер Pomodoro",
   "Задания за монетки",
   "Магазин предметов",
 ]) {
@@ -1117,4 +1116,22 @@ test("Annual events use the same calendar date and reserve only a complete inter
   assert.throws(() => scheduling.assertEventFree(timed, [], [
     { ...timed, id: "weekly", date: "2028-03-01", yearly: false, weekly: true },
   ]), /пересекаются/);
+});
+
+test("Pomodoro restores the correct phase after several cycles in the background", async () => {
+  const { advance, defaults, freshSession } = await server.ssrLoadModule(
+    "/src/features/timer/pomodoro.ts",
+  );
+  const minute = 60_000;
+  const start = Date.UTC(2026, 11, 8, 9);
+  const session = { ...freshSession(defaults), endsAt: start + 25 * minute };
+  const cycleMinutes = 4 * 25 + 3 * 5 + 15;
+  const now = start + (2 * cycleMinutes + 27) * minute;
+  assert.deepEqual(advance(session, defaults, now), {
+    phase: "short",
+    round: 1,
+    remaining: 3 * minute,
+    duration: 5 * minute,
+    endsAt: now + 3 * minute,
+  });
 });

@@ -1,0 +1,80 @@
+export type Phase = "work" | "short" | "long";
+export type Durations = Record<Phase, number>;
+export const defaults: Durations = { work: 25, short: 5, long: 15 };
+export const settingsKey = "study-planner.pomodoro.minutes";
+
+export function validMinutes(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    value > 0 &&
+    Number.isSafeInteger(value) &&
+    Number.isSafeInteger(value * 60_000)
+  );
+}
+
+export function readDurations(): Durations {
+  try {
+    const saved = JSON.parse(
+      window.localStorage.getItem(settingsKey) ?? "null",
+    );
+    if (
+      saved &&
+      validMinutes(saved.work) &&
+      validMinutes(saved.short) &&
+      validMinutes(saved.long)
+    )
+      return { work: saved.work, short: saved.short, long: saved.long };
+  } catch {
+    /* The timer also works when browser storage is unavailable. */
+  }
+  return defaults;
+}
+
+export interface Session {
+  phase: Phase;
+  round: number;
+  duration: number;
+  remaining: number;
+  endsAt: number | null;
+}
+
+export function freshSession(minutes: Durations): Session {
+  const duration = minutes.work * 60_000;
+  return {
+    phase: "work",
+    round: 1,
+    duration,
+    remaining: duration,
+    endsAt: null,
+  };
+}
+
+// Derive phase boundaries from the clock, including time spent in a background tab.
+export function advance(
+  session: Session,
+  minutes: Durations,
+  now: number,
+): Session {
+  if (session.endsAt === null || now < session.endsAt) return session;
+  const cycle = (4 * minutes.work + 3 * minutes.short + minutes.long) * 60_000;
+  let boundary =
+    session.endsAt + Math.floor((now - session.endsAt) / cycle) * cycle;
+  let { phase, round } = session;
+  do {
+    if (phase === "work") {
+      phase = round === 4 ? "long" : "short";
+    } else {
+      round = (round % 4) + 1;
+      phase = "work";
+    }
+    boundary += minutes[phase] * 60_000;
+  } while (boundary <= now);
+  const duration = minutes[phase] * 60_000;
+  return {
+    phase,
+    round,
+    duration,
+    remaining: boundary - now,
+    endsAt: boundary,
+  };
+}
