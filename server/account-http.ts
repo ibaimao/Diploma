@@ -1,3 +1,5 @@
+import { isPlanningArea } from "../src/shared/planningAreas.ts";
+
 export const limited = "Слишком много попыток входа. Повторите через 15 минут.";
 export const invalidLogin = "Неверный логин или пароль.";
 type Field = (key: string) => string;
@@ -31,10 +33,10 @@ export function validateRequest(request: Request, action: string) {
     throw new AccountError(403, "Недопустимый запрос.");
 }
 
-export async function accountFields(request: Request): Promise<Field> {
+export async function accountFields(request: Request) {
   const raw = request.method === "POST" ? await request.text() : "{}";
   if (raw.length > 4096) throw new AccountError(413, "Слишком большой запрос.");
-  let data;
+  let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
@@ -42,7 +44,12 @@ export async function accountFields(request: Request): Promise<Field> {
   }
   if (!data || typeof data !== "object" || Array.isArray(data))
     throw new AccountError(400, "Некорректный запрос.");
-  return (key) => (typeof data[key] === "string" ? data[key] : "");
+  const values = data as Record<string, unknown>;
+  const field: Field = (key) => {
+    const value = values[key];
+    return typeof value === "string" ? value : "";
+  };
+  return { field, values };
 }
 
 export function loginFields(field: Field) {
@@ -62,20 +69,29 @@ export function validateRegistration(password: string, repeat: string) {
     throw new AccountError(400, "Пароли должны совпадать.");
 }
 
-export function profileFields(field: Field, owner: string) {
+export function profileFields(
+  { field, values }: Awaited<ReturnType<typeof accountFields>>,
+  owner: string,
+) {
   const name = field("name").trim();
   const avatar = field("avatar");
-  const goal = field("goal");
   if (
     !name ||
     Array.from(name).length > 64 ||
-    !["cat", "fox", "koala", "panda"].includes(avatar) ||
-    !["", "study", "work", "daily"].includes(goal)
+    !["cat", "fox", "koala", "panda"].includes(avatar)
   )
-    throw new AccountError(400, "Проверьте имя, аватар и цель.");
+    throw new AccountError(400, "Проверьте имя и аватар.");
+  const areas = values.planning_areas;
+  if (
+    !Array.isArray(areas) ||
+    areas.length > 3 ||
+    !areas.every(isPlanningArea) ||
+    new Set(areas).size !== areas.length
+  )
+    throw new AccountError(400, "Проверьте выбранные сферы планирования.");
   if (field("id") !== owner)
     throw new AccountError(409, "Аккаунт изменился. Обновите страницу.");
-  return { display_name: name, avatar, goal: goal || null };
+  return { display_name: name, avatar, planning_areas: areas };
 }
 
 export async function accountResponse(

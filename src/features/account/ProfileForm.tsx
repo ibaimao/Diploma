@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { accountRequest, goals, message, portraits, type Profile } from "./api";
+import { planningAreas, type PlanningArea } from "../../shared/planningAreas";
+import { accountRequest, message, portraits, type Profile } from "./api";
 
 export function ProfileForm({
   profile,
@@ -11,6 +12,7 @@ export function ProfileForm({
   close: () => void;
 }) {
   const [avatar, setAvatar] = useState(profile.avatar);
+  const [selectedAreas, setSelectedAreas] = useState(profile.planning_areas);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -27,7 +29,7 @@ export function ProfileForm({
         id: profile.id,
         avatar,
         name: String(fields.get("name")),
-        goal: String(fields.get("goal")),
+        planning_areas: selectedAreas,
       });
       if (!result.profile) throw new Error("Не удалось сохранить профиль.");
       save(result.profile);
@@ -38,7 +40,10 @@ export function ProfileForm({
     }
   }
   return (
-    <section className="account-card" aria-labelledby="profile-title">
+    <section
+      className="account-card account-card--profile"
+      aria-labelledby="profile-title"
+    >
       <h1 id="profile-title">Ваш профиль</h1>
       <form onSubmit={submit}>
         <fieldset className="portrait-options">
@@ -71,17 +76,34 @@ export function ProfileForm({
             required
           />
         </label>
-        <label>
-          Цель <small>(по желанию)</small>
-          <select name="goal" defaultValue={profile.goal ?? ""}>
-            <option value="">Без цели</option>
-            {Object.entries(goals).map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
+        <fieldset
+          className="planning-areas"
+          aria-describedby="planning-areas-help"
+        >
+          <legend>Сферы планирования</legend>
+          <small id="planning-areas-help">
+            Можно выбрать несколько вариантов или пропустить
+          </small>
+          <div className="planning-areas-options">
+            {(Object.keys(planningAreas) as PlanningArea[]).map((area) => (
+              <button
+                key={area}
+                type="button"
+                aria-pressed={selectedAreas.includes(area)}
+                disabled={busy}
+                onClick={() =>
+                  setSelectedAreas((previous) =>
+                    previous.includes(area)
+                      ? previous.filter((item) => item !== area)
+                      : [...previous, area],
+                  )
+                }
+              >
+                {planningAreas[area]}
+              </button>
             ))}
-          </select>
-        </label>
+          </div>
+        </fieldset>
         {error && <p role="alert">{error}</p>}
         <button className="account-primary" disabled={busy}>
           Сохранить профиль

@@ -68,7 +68,8 @@ async function account({ request, params, env }: Context, headers: Headers) {
     },
     global: { headers: ip ? { "Sb-Forwarded-For": ip } : {} },
   });
-  const field = await accountFields(request);
+  const body = await accountFields(request);
+  const { field } = body;
   const { handle, password } = ["register", "login"].includes(action)
     ? loginFields(field)
     : { handle: "", password: "" };
@@ -189,12 +190,13 @@ async function account({ request, params, env }: Context, headers: Headers) {
           accessToken: async () => jwt,
         });
         const table = scoped.from("profiles");
+        const columns = "id,login,display_name,avatar,planning_areas";
         if (action === "session")
-          return table.select("*").eq("id", owner).single();
+          return table.select(columns).eq("id", owner).single();
         return table
-          .update(profileFields(field, owner))
+          .update(profileFields(body, owner))
           .eq("id", owner)
-          .select()
+          .select(columns)
           .single();
       };
       let result = access ? await getProfile(access) : null;

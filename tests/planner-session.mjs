@@ -8,7 +8,7 @@ export async function usePlannerFixture(page) {
           login: "planner-test",
           display_name: "Проверка",
           avatar: "cat",
-          goal: null,
+          planning_areas: [],
         },
       },
     }),

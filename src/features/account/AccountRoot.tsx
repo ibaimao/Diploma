@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { App } from "../../app/App";
-import { PetRoomPlaceholder } from "../pet/PetRoomPlaceholder";
 import { PlannerStorage, plannerStorage } from "../../shared/plannerStorage";
 import { AuthForm } from "./AuthForm";
 import { ProfileForm } from "./ProfileForm";
@@ -34,7 +33,7 @@ export function AccountRoot() {
     [accountId],
   );
   const load = useCallback(async (signal?: AbortSignal) => {
-    const result = await accountRequest("session");
+    const result = await accountRequest("session", undefined, signal);
     if (!signal?.aborted) {
       const next = result.profile ?? null;
       setProfile(next);
@@ -44,11 +43,14 @@ export function AccountRoot() {
     }
   }, []);
   useEffect(() => {
-    const controller = new AbortController();
+    let controller: AbortController;
     function reload() {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
       setProfile(undefined);
-      void load(controller.signal).catch((cause) => {
-        if (!controller.signal.aborted) setError(message(cause));
+      void load(signal).catch((cause) => {
+        if (!signal.aborted) setError(message(cause));
       });
     }
     reload();
@@ -63,6 +65,7 @@ export function AccountRoot() {
   }, [load]);
   async function logout() {
     await accountRequest("logout", {});
+    window.history.replaceState(null, "", "#login");
     setProfile(null);
     setEditing(false);
     setEntered(false);
@@ -112,32 +115,32 @@ export function AccountRoot() {
     );
   return (
     <main className="account-layout">
-      <div className="account-area">
-        {profile === undefined ? (
-          <div className="account-card" role="status">
-            {error || "Открываем планировщик…"}
-            {error && (
-              <button
-                className="account-primary"
-                onClick={() => void load().catch((e) => setError(message(e)))}
-              >
-                Повторить
-              </button>
-            )}
-          </div>
-        ) : profile ? (
-          form
-        ) : (
-          <AuthForm
-            returning={returning}
-            onSignedIn={async () => {
-              await load();
-              announce();
-            }}
-          />
-        )}
-      </div>
-      <PetRoomPlaceholder />
+      {profile === undefined ? (
+        <div className="account-card" role="status">
+          {error || "Открываем планировщик…"}
+          {error && (
+            <button
+              className="account-primary"
+              onClick={() => void load().catch((e) => setError(message(e)))}
+            >
+              Повторить
+            </button>
+          )}
+        </div>
+      ) : profile ? (
+        form
+      ) : (
+        <AuthForm
+          returning={returning}
+          onSignedIn={async () => {
+            await load();
+            const { pathname, search, hash } = window.location;
+            if (hash === "#login" || hash === "#register")
+              window.history.replaceState(null, "", pathname + search);
+            announce();
+          }}
+        />
+      )}
     </main>
   );
 }

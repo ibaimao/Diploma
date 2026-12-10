@@ -24,7 +24,33 @@ import {
 const sessionCookie = "__Host-planner-local";
 const sessionSeconds = 30 * 86400;
 const loginWindow = 15 * 60 * 1000;
-const profileColumns = "id, login, display_name, avatar, goal";
+const profileColumns = "id, login, display_name, avatar, planning_areas";
+const areasColumn =
+  "planning_areas TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(planning_areas) AND json_type(planning_areas) = 'array')";
+
+function readProfile(row: Record<string, unknown> | undefined) {
+  if (!row) return null;
+  const { planning_areas, ...profile } = row;
+  return { ...profile, planning_areas: JSON.parse(String(planning_areas)) };
+}
+
+function migratePlanningAreas(db: DatabaseSync) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const columns = db.prepare("PRAGMA table_info(accounts)").all();
+    if (!columns.some(({ name }) => name === "planning_areas")) {
+      db.exec(`
+        ALTER TABLE accounts ADD COLUMN ${areasColumn};
+        UPDATE accounts SET planning_areas = json_array(goal)
+        WHERE goal IN ('study', 'work', 'daily');
+      `);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
 
 function sessionHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -43,7 +69,7 @@ export function openLocalAccounts(file: string) {
       password_hash BLOB NOT NULL,
       display_name TEXT NOT NULL,
       avatar TEXT,
-      goal TEXT
+      ${areasColumn}
     );
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
@@ -58,6 +84,12 @@ export function openLocalAccounts(file: string) {
     CREATE INDEX IF NOT EXISTS login_attempts_login ON login_attempts(login, attempted_at);
     CREATE INDEX IF NOT EXISTS login_attempts_ip ON login_attempts(ip, attempted_at);
   `);
+  try {
+    migratePlanningAreas(db);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 
   function startSession(headers: Headers, id: string, now: number) {
     const token = randomBytes(32).toString("base64url");
@@ -79,7 +111,8 @@ export function openLocalAccounts(file: string) {
 
   async function handle(request: Request, action: string, headers: Headers) {
     validateRequest(request, action);
-    const field = await accountFields(request);
+    const body = await accountFields(request);
+    const { field } = body;
     const now = Date.now();
     const token = cookie(request, sessionCookie);
     const tokenHash = token ? sessionHash(token) : "";
@@ -94,7 +127,7 @@ export function openLocalAccounts(file: string) {
         )
         .get(tokenHash, now);
 
-    if (action === "session") return { profile: profile() ?? null };
+    if (action === "session") return { profile: readProfile(profile()) };
     if (action === "logout") {
       db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
       setSession(headers, "", 0);
@@ -104,16 +137,18 @@ export function openLocalAccounts(file: string) {
       const current = profile();
       if (!current) throw new AccountError(401, "Войдите ещё раз.");
       const id = String(current.id);
-      const { display_name, avatar, goal } = profileFields(field, id);
+      const { display_name, avatar, planning_areas } = profileFields(body, id);
       return {
-        profile: db
-          .prepare(
-            `
-          UPDATE accounts SET display_name = ?, avatar = ?, goal = ?
+        profile: readProfile(
+          db
+            .prepare(
+              `
+          UPDATE accounts SET display_name = ?, avatar = ?, planning_areas = ?
           WHERE id = ? RETURNING ${profileColumns}
         `,
-          )
-          .get(display_name, avatar, goal, id),
+            )
+            .get(display_name, avatar, JSON.stringify(planning_areas), id),
+        ),
       };
     }
 

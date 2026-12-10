@@ -17,12 +17,51 @@ try {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 740 },
   });
+  await context.addInitScript(() => {
+    window.plannerMounts = 0;
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records) {
+        for (const node of addedNodes) {
+          if (
+            node instanceof Element &&
+            (node.matches(".pet-room, .navigation") ||
+              node.querySelector(".pet-room, .navigation"))
+          ) {
+            window.plannerMounts++;
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   const page = await context.newPage();
   const label = (name) =>
     page.locator("form").getByLabel(name, { exact: true });
   const button = (name) => page.getByRole("button", { name, exact: true });
   const heading = (name) =>
     page.getByRole("heading", { name, exact: true }).waitFor();
+  const screenLink = (name) => page.getByRole("link", { name, exact: true });
+  const selected = async (values) => {
+    for (const name of ["Учёба", "Работа", "Повседневная жизнь"]) {
+      assert.equal(
+        await button(name).getAttribute("aria-pressed"),
+        String(values.includes(name)),
+      );
+    }
+  };
+  async function centeredWithoutPlanner() {
+    assert.equal(await page.locator(".pet-room, .navigation").count(), 0);
+    assert.equal(await page.evaluate(() => window.plannerMounts), 0);
+    const card = await page.locator(".account-card").boundingBox();
+    const { width, height } = page.viewportSize();
+    assert(Math.abs(card.x + card.width / 2 - width / 2) <= 1);
+    assert(Math.abs(card.y + card.height / 2 - height / 2) <= 1);
+    assert.equal(
+      await page
+        .locator(".account-layout")
+        .evaluate((node) => getComputedStyle(node).backgroundColor),
+      "rgb(206, 224, 245)",
+    );
+  }
   const call = async (action, values) => {
     const response = await context.request.post(
       origin + "/api/account/" + action,
@@ -43,8 +82,30 @@ try {
     assert.match(email, /^[0-9a-f-]{36}@planner\.invalid$/);
     return email;
   }
+  let resumeSession;
+  const waitForSession = new Promise((resolve) => {
+    resumeSession = resolve;
+  });
+  await page.route("**/api/account/session", async (route) => {
+    await waitForSession;
+    await route.continue();
+  });
   await page.goto(origin);
+  await page.getByRole("status").getByText("Открываем планировщик…").waitFor();
+  await centeredWithoutPlanner();
+  resumeSession();
   await heading("Регистрация");
+  await centeredWithoutPlanner();
+  await screenLink("Уже есть аккаунт? Войти").click();
+  await heading("Вход");
+  assert.equal(new URL(page.url()).hash, "#login");
+  await centeredWithoutPlanner();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await centeredWithoutPlanner();
+  await page.goBack();
+  await heading("Регистрация");
+  await centeredWithoutPlanner();
+  await page.setViewportSize({ width: 1280, height: 740 });
   await page.evaluate(() => {
     for (const key of [
       "study-planner.tasks.v2",
@@ -80,9 +141,13 @@ try {
   }
   const menu = () => button("Аккаунт").click();
   async function logout() {
+    await page.evaluate(() => {
+      window.plannerMounts = 0;
+    });
     await menu();
     await button("Выйти").click();
     await heading("Вход");
+    await centeredWithoutPlanner();
   }
 
   for (const retired of ["recover", "reset", "resend", "confirm"])
@@ -93,10 +158,12 @@ try {
     400,
   );
   await register(loginA);
+  await centeredWithoutPlanner();
   const emailA = localSQLite ? null : await authIdentifier();
   const first = await session();
   assert.equal(first.display_name, loginA);
   assert.equal(first.avatar, null);
+  await selected([]);
   await button("Заполнить позже").click();
   await logout();
   await signIn(loginA.toLowerCase(), password);
@@ -105,7 +172,7 @@ try {
   await label("Имя").fill("Алиса");
   await button("Сохранить профиль").click();
   await button("Аккаунт").waitFor();
-  assert.equal((await session()).goal, null);
+  assert.deepEqual((await session()).planning_areas, []);
   // Both RLS and the device namespace are exercised with a second account below.
   await button("Добавить задачу").click();
   await page.locator('input[name="title"]').fill("Личная задача Алисы");
@@ -128,19 +195,57 @@ try {
     await page.evaluate(() => document.documentElement.scrollWidth),
     320,
   );
-  await button("Выйти").click();
-  await heading("Вход");
-  await button("Создать аккаунт").click();
+  await page.keyboard.press("Escape");
+  await logout();
+  await screenLink("Создать аккаунт").click();
+  await heading("Регистрация");
+  assert.equal(new URL(page.url()).hash, "#register");
+  await centeredWithoutPlanner();
   await register(loginB);
+  await centeredWithoutPlanner();
   const emailB = localSQLite ? null : await authIdentifier();
   await page.getByRole("radio", { name: "Кот" }).check();
-  await page.locator("select[name=goal]").selectOption("study");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await centeredWithoutPlanner();
+  const options = page
+    .getByRole("group", { name: "Сферы планирования" })
+    .getByRole("button");
+  const rows = () =>
+    options.evaluateAll(
+      (buttons) =>
+        new Set(buttons.map((button) => button.getBoundingClientRect().top))
+          .size,
+    );
+  assert.equal(await rows(), 1);
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert.equal(await rows(), 2);
+  await selected([]);
+  await button("Учёба").click();
+  await button("Работа").click();
+  await button("Повседневная жизнь").click();
+  await selected(["Учёба", "Работа", "Повседневная жизнь"]);
+  assert.equal(
+    await button("Учёба").evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+    "rgb(180, 201, 163)",
+  );
+  await button("Работа").click();
+  await selected(["Учёба", "Повседневная жизнь"]);
   await button("Сохранить профиль").click();
   await button("Аккаунт").waitFor();
   const second = await session();
   assert.notEqual(second.id, first.id);
-  assert.equal(second.goal, "study");
+  assert.deepEqual(second.planning_areas, ["study", "daily"]);
   assert.equal(await button("Открыть: Личная задача Алисы").count(), 0);
+  await logout();
+  await signIn(loginB, password);
+  await button("Аккаунт").waitFor();
+  await menu();
+  await button("Изменить профиль").click();
+  await heading("Ваш профиль");
+  await selected(["Учёба", "Повседневная жизнь"]);
+  await button("Отмена").click();
   assert.equal(
     (
       await call("register", {
@@ -176,7 +281,7 @@ try {
         id: second.id,
         name: "Чужой профиль",
         avatar: "fox",
-        goal: "",
+        planning_areas: [],
       })
     ).status,
     409,
@@ -191,6 +296,7 @@ try {
   }
   await menu();
   await button("Изменить профиль").click();
+  await selected([]);
   await label("Имя").fill("Алиса Лиса");
   await button("Сохранить профиль").click();
   await button("Аккаунт").waitFor();

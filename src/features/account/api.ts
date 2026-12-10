@@ -1,24 +1,22 @@
+import type { PlanningArea } from "../../shared/planningAreas";
+
 export const portraits = {
   cat: "Кот",
   fox: "Лиса",
   koala: "Коала",
   panda: "Панда",
 } as const;
-export const goals = {
-  study: "Учёба",
-  work: "Работа",
-  daily: "Повседневная жизнь",
-} as const;
 export interface Profile {
   id: string;
   login: string;
   display_name: string;
   avatar: keyof typeof portraits | null;
-  goal: keyof typeof goals | null;
+  planning_areas: PlanningArea[];
 }
 export async function accountRequest(
   action: string,
-  values?: Record<string, string>,
+  values?: Record<string, string | PlanningArea[]>,
+  signal?: AbortSignal,
 ): Promise<{ profile?: Profile | null }> {
   const response = await fetch(
     `/api/account/${action}`,
@@ -27,8 +25,9 @@ export async function accountRequest(
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(values),
+          signal,
         }
-      : { cache: "no-store" },
+      : { cache: "no-store", signal },
   );
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw new Error(
