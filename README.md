@@ -6,6 +6,10 @@
 
 ## Быстрый запуск
 
+**На Windows** установите Node.js 24 и Docker Desktop, запустите Docker и дважды щёлкните `START-WINDOWS.cmd` в распакованной папке проекта. Откроется планировщик с регистрацией по логину. [Скачать рабочую ветку](https://github.com/ibaimao/Diploma/archive/refs/heads/feat/daily-tasks-cat-room.zip) · [Пошаговая инструкция](docs/WINDOWS_SETUP.md).
+
+### Запуск из терминала
+
 Установите Node.js **24 LTS**, подключите локальный или тестовый Supabase по [инструкции для аккаунтов](docs/ACCOUNTS.md), затем откройте терминал в папке проекта.
 
 ```sh
@@ -14,8 +18,6 @@ npm run dev
 ```
 
 Откройте Local URL из терминала (обычно <http://localhost:5173/>). Остановка — `Ctrl+C`.
-
-**Новичкам на Windows:** подробная инструкция установки инструментов, открытия проекта, запуска и решения частых ошибок находится в [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md).
 
 ## Команды
 
