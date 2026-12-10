@@ -26,18 +26,11 @@ function authError(error: AuthError): never {
     throw new AccountError(429, limited);
   if (error.status === 429)
     throw new AccountError(429, "Слишком много запросов. Попробуйте позже.");
-  if (error.code === "email_not_confirmed")
-    throw new AccountError(403, "Сначала подтвердите почту.");
   if (error.code === "weak_password")
     throw new AccountError(400, "Выберите более надёжный пароль.");
-  if (error.code === "same_password")
-    throw new AccountError(400, "Новый пароль должен отличаться от старого.");
   if (error.status && error.status >= 500)
     throw new AccountError(503, "Сервис аккаунтов временно недоступен.");
-  throw new AccountError(
-    400,
-    "Проверьте введённые данные и срок действия кода.",
-  );
+  throw new AccountError(400, "Проверьте введённые данные.");
 }
 function cookie(request: Request, name: string) {
   return request.headers
@@ -62,6 +55,8 @@ function sessionCookies(headers: Headers, session: Session | null) {
 
 async function account({ request, params, env }: Context, headers: Headers) {
   const action = params.action;
+  if (!["session", "profile", "register", "login", "logout"].includes(action))
+    throw new AccountError(404, "Действие не найдено.");
   if (request.method !== (action === "session" ? "GET" : "POST"))
     throw new AccountError(405, "Метод недоступен.");
   if (
@@ -101,24 +96,12 @@ async function account({ request, params, env }: Context, headers: Headers) {
   const field = (key: string) =>
     typeof data[key] === "string" ? (data[key] as string) : "";
   const handle = field("login").trim();
-  const email = field("email").trim();
   const password = field("password");
-  const code = field("code").trim();
   if (["register", "login"].includes(action) && !handlePattern.test(handle))
     throw new AccountError(
       400,
       "Логин должен содержать от 3 до 32 букв, цифр или знаков . _ -",
     );
-  if (
-    ["register", "recover", "reset", "confirm", "resend"].includes(action) &&
-    (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254)
-  )
-    throw new AccountError(400, "Проверьте адрес почты.");
-  if (["register", "reset"].includes(action) && password.length < 8)
-    throw new AccountError(400, "Введите не менее 8 символов пароля.");
-  if (["confirm", "reset"].includes(action) && !/^\d{6}$/.test(code))
-    throw new AccountError(400, "Введите шестизначный код из письма.");
-
   async function lookup() {
     const { data, error } = await client.rpc("account_login_email", { handle });
     if (error) throw error;
@@ -135,9 +118,14 @@ async function account({ request, params, env }: Context, headers: Headers) {
   }
   switch (action) {
     case "register": {
+      if (password.length < 8)
+        throw new AccountError(400, "Введите не менее 8 символов пароля.");
+      if (password !== field("repeat"))
+        throw new AccountError(400, "Пароли должны совпадать.");
       if (await lookup()) throw new AccountError(409, "Этот логин уже занят.");
       const { data, error } = await client.auth.signUp({
-        email,
+        // Supabase password accounts need an identifier in email format.
+        email: `${crypto.randomUUID()}@planner.invalid`,
         password,
         options: { data: { login: handle } },
       });
@@ -146,11 +134,12 @@ async function account({ request, params, env }: Context, headers: Headers) {
           throw new AccountError(409, "Этот логин уже занят.");
         authError(error);
       }
-      if (data.session)
+      if (!data.session)
         throw new AccountError(
           503,
-          "В Supabase требуется включить подтверждение почты.",
+          "Не удалось открыть сессию. Проверьте настройки регистрации Supabase.",
         );
+      sessionCookies(headers, data.session);
       return {};
     }
     case "login": {
@@ -196,39 +185,6 @@ async function account({ request, params, env }: Context, headers: Headers) {
         authError(error);
       }
       sessionCookies(headers, data.session);
-      return {};
-    }
-    case "recover":
-    case "resend": {
-      const { error } =
-        action === "recover"
-          ? await client.auth.resetPasswordForEmail(email)
-          : await client.auth.resend({ type: "signup", email });
-      if (
-        error &&
-        (error.status === 429 || !error.status || error.status >= 500)
-      )
-        authError(error);
-      return {};
-    }
-    case "confirm":
-    case "reset": {
-      const { data, error } = await client.auth.verifyOtp({
-        email,
-        token: code,
-        type: action === "reset" ? "recovery" : "signup",
-      });
-      if (error) authError(error);
-      if (!data.session)
-        throw new AccountError(400, "Код больше не действует.");
-      if (action === "confirm") sessionCookies(headers, data.session);
-      else {
-        const changed = await client.auth.updateUser({ password });
-        if (changed.error) authError(changed.error);
-        const signedOut = await client.auth.signOut();
-        if (signedOut.error) authError(signedOut.error);
-        sessionCookies(headers, null);
-      }
       return {};
     }
     case "logout": {

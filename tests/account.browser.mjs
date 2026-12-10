@@ -1,43 +1,14 @@
-// Integration with a local Pages server, Supabase Auth/PostgREST and Mailpit.
+// Integration with a local Pages server, Supabase Auth and PostgREST.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 
 const origin = process.env.APP_URL ?? "http://localhost:8788";
-const mail = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
-for (const address of [origin, mail]) {
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(address).hostname))
-    throw new Error("Run account fixtures on a local test stack.");
-}
+if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname))
+  throw new Error("Run account fixtures on a local test stack.");
 const uid = randomBytes(6).toString("hex");
 const password = randomBytes(16).toString("hex");
-const replacement = randomBytes(18).toString("hex");
-async function getCode(email, subject) {
-  for (let n = 0; n < 40; n++) {
-    const list = await (
-      await fetch(mail + "/api/v1/messages?limit=100")
-    ).json();
-    const found = list.messages.find(
-      (m) =>
-        m.To.some((to) => to.Address.toLowerCase() === email) &&
-        m.Subject.includes(subject),
-    );
-    if (found) {
-      const letter = await (
-        await fetch(mail + "/api/v1/message/" + found.ID)
-      ).json();
-      const code = letter.HTML?.match(/<strong>(\d{6})<\/strong>/)?.[1];
-      assert.ok(
-        code,
-        "Mail must contain the six-digit code from the configured template",
-      );
-      return code;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw new Error("No matching letter in Mailpit");
-}
-
+const wrongPassword = randomBytes(18).toString("hex");
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
 });
@@ -61,10 +32,16 @@ try {
   const session = async () =>
     (await (await context.request.get(origin + "/api/account/session")).json())
       .profile;
-  const loginA = "Лиса" + uid,
-    emailA = "fox" + uid + "@example.test";
-  const loginB = "Кот" + uid,
-    emailB = "cat" + uid + "@example.test";
+  const loginA = "Лиса" + uid;
+  const loginB = "Кот" + uid;
+  async function authIdentifier() {
+    const token = (await context.cookies()).find(
+      (c) => c.name === "__Host-planner-access",
+    ).value;
+    const { email } = JSON.parse(Buffer.from(token.split(".")[1], "base64url"));
+    assert.match(email, /^[0-9a-f-]{36}@planner\.invalid$/);
+    return email;
+  }
   await page.goto(origin);
   await heading("Регистрация");
   await page.evaluate(() => {
@@ -75,23 +52,27 @@ try {
     ])
       localStorage.setItem(key, "legacy-fixture");
   });
-  async function register(handle, email) {
+  async function fieldNames() {
+    return page
+      .locator("form input")
+      .evaluateAll((inputs) => inputs.map((input) => input.name));
+  }
+  async function register(handle) {
+    assert.deepEqual(await fieldNames(), ["login", "password", "repeat"]);
     await label("Логин").fill(handle);
-    await label("Электронная почта").fill(email);
     await label("Пароль").fill(password);
+    await label("Повторить пароль").fill(wrongPassword);
+    await button("Создать аккаунт").click();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "Пароли должны совпадать." })
+      .waitFor();
     await label("Повторить пароль").fill(password);
     await button("Создать аккаунт").click();
-    await heading("Подтверждение почты");
-    assert.equal(
-      (await call("login", { login: handle, password })).status,
-      403,
-      "Unconfirmed email",
-    );
-    await label("Код из письма").fill(await getCode(email, "Подтвердите"));
-    await button("Подтвердить почту").click();
     await heading("Ваш профиль");
   }
   async function signIn(handle, secret) {
+    assert.deepEqual(await fieldNames(), ["login", "password"]);
     await label("Логин").fill(handle);
     await label("Пароль").fill(secret);
     await button("Войти").click();
@@ -103,7 +84,15 @@ try {
     await heading("Вход");
   }
 
-  await register(loginA, emailA);
+  for (const retired of ["recover", "reset", "resend", "confirm"])
+    assert.equal((await call(retired, {})).status, 404);
+  assert.equal(
+    (await call("register", { login: loginA, password, repeat: wrongPassword }))
+      .status,
+    400,
+  );
+  await register(loginA);
+  const emailA = await authIdentifier();
   const first = await session();
   assert.equal(first.display_name, loginA);
   assert.equal(first.avatar, null);
@@ -141,7 +130,8 @@ try {
   await button("Выйти").click();
   await heading("Вход");
   await button("Создать аккаунт").click();
-  await register(loginB, emailB);
+  await register(loginB);
+  const emailB = await authIdentifier();
   await page.getByRole("radio", { name: "Кот" }).check();
   await page.locator("select[name=goal]").selectOption("study");
   await button("Сохранить профиль").click();
@@ -154,24 +144,18 @@ try {
     (
       await call("register", {
         login: loginA.toUpperCase(),
-        email: emailB,
+        repeat: password,
         password,
       })
     ).status,
     409,
   );
   await logout();
-  await button("Забыли пароль?").click();
-  await label("Электронная почта").fill(emailA);
-  await button("Получить код").click();
-  await heading("Новый пароль");
-  await label("Код из письма").fill(await getCode(emailA, "Восстановление"));
-  await label("Новый пароль").fill(replacement);
-  await label("Повторить пароль").fill(replacement);
-  await button("Сохранить пароль").click();
-  await heading("Вход");
-  assert.equal((await call("login", { login: loginA, password })).status, 401);
-  await signIn(loginA.toUpperCase(), replacement);
+  assert.equal(
+    (await call("login", { login: loginA, password: wrongPassword })).status,
+    401,
+  );
+  await signIn(loginA.toUpperCase(), password);
   await button("Открыть: Личная задача Алисы").waitFor();
   assert.equal((await session()).display_name, "Алиса");
   assert.deepEqual(
@@ -212,7 +196,7 @@ try {
   try {
     const signedIn = await device.request.post(origin + "/api/account/login", {
       headers: { origin },
-      data: { login: loginA, password: replacement },
+      data: { login: loginA, password },
     });
     assert.equal(signedIn.status(), 200);
     const otherPage = await device.newPage();
@@ -253,6 +237,12 @@ try {
       ).json(),
       [],
     );
+    const recovery = await fetch(base + "/auth/v1/recover", {
+      method: "POST",
+      headers: { apikey: key, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: emailA }),
+    });
+    assert.equal(recovery.status, 429, "Supabase email delivery is disabled");
     const native = (email, secret, apiKey) =>
       fetch(base + "/auth/v1/token?grant_type=password", {
         method: "POST",
@@ -269,7 +259,8 @@ try {
     );
     for (let i = 0; i < 5; i++)
       assert.equal(
-        (await call("login", { login: loginB, password: replacement })).status,
+        (await call("login", { login: loginB, password: wrongPassword }))
+          .status,
         401,
       );
     assert.equal(
@@ -280,13 +271,13 @@ try {
     assert.equal(locked.ok, false);
     assert.match((await locked.json()).msg, /planner_login_limit/);
     assert.equal(
-      (await native(emailA, replacement, key)).ok,
+      (await native(emailA, password, key)).ok,
       true,
       "Independent account",
     );
   }
   console.log(
-    "Account flow passed: email confirmation, recovery, profiles, isolated local plans, account menu at 1280/320px.",
+    "Account flow passed: login-only registration, sign-in, profiles, isolated local plans, account menu at 1280/320px.",
   );
 } finally {
   await browser.close();
