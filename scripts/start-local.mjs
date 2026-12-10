@@ -1,12 +1,21 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { parseEnv } from "node:util";
+import * as util from "node:util";
 
 const cli = ["--yes", "supabase@2.76.8"];
 const unusedServices =
   "realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor";
 const vite = "node_modules/vite/bin/vite.js";
+
+export function checkNodeVersion(version) {
+  const [major, minor] = version.split(".").map(Number);
+  if (major < 24 || (major === 24 && minor < 15)) {
+    throw new Error(
+      `Текущая версия Node.js — v${version}. Для планировщика нужна версия 24.15.0 или новее. Обновите Node.js и повторите запуск.`,
+    );
+  }
+}
 
 // npm and npx are command files on Windows. Only fixed arguments go to cmd.
 function runCommand(command, args, message, options = {}) {
@@ -70,7 +79,7 @@ export function startPlanner(
     "Не удалось получить параметры локального Supabase.",
     { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
   );
-  const { API_URL, SERVICE_ROLE_KEY } = parseEnv(config);
+  const { API_URL, SERVICE_ROLE_KEY } = util.parseEnv(config);
   if (
     !["http://127.0.0.1:54321", "http://localhost:54321"].includes(API_URL) ||
     !SERVICE_ROLE_KEY
@@ -102,6 +111,7 @@ if (
   pathToFileURL(process.argv[1]).href === import.meta.url
 ) {
   try {
+    checkNodeVersion(process.versions.node);
     startPlanner();
   } catch (error) {
     console.error(error.message);
