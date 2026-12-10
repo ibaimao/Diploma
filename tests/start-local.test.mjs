@@ -11,61 +11,24 @@ test("the launcher accepts newer Node.js versions without requiring a downgrade"
   }
 });
 
-function simulate({
-  docker = "linux",
-  status,
-  installed = true,
-  calls = [],
-} = {}) {
-  startPlanner((command, args, message, options) => {
-    calls.push({ command, args, options });
-    if (command === "docker") return docker;
-    if (args.includes("status"))
-      return (
-        status ??
-        'API_URL="http://127.0.0.1:54321"\r\nSERVICE_ROLE_KEY="test-only"\r\n'
-      );
-  }, installed);
-  return calls;
-}
-
-test("fresh local launch installs dependencies, applies local migrations and opens Vite", () => {
-  const [docker, install, db, migrate, status, server] = simulate({
-    installed: false,
-  });
-  assert.equal(docker.command, "docker");
-  assert.deepEqual(install.args, ["ci"]);
-  assert.equal(db.args[2], "start");
-  assert.equal(db.options.stdio[1], "ignore");
-  assert.deepEqual(migrate.args.slice(2), ["migration", "up", "--local"]);
-  assert.equal(status.options.stdio[1], "pipe");
-  assert.equal(server.options.env.SUPABASE_URL, "http://127.0.0.1:54321");
-  assert.equal(server.options.env.SUPABASE_SECRET_KEY, "test-only");
-  assert.deepEqual(server.args.slice(1), [
-    "--host",
-    "localhost",
-    "--port",
-    "5173",
-    "--strictPort",
-    "--open",
-  ]);
-  assert.ok(simulate().every(({ command }) => command !== "npm"));
-});
-
-test("launcher stops at Docker configuration, missing credentials or a nonlocal URL", () => {
-  const calls = [];
-  assert.throws(
-    () => simulate({ docker: "windows", calls }),
-    /Linux containers/,
-  );
-  assert.equal(calls.length, 1);
-  for (const status of [
-    "",
-    'API_URL="http://127.0.0.1:54321"',
-    'API_URL="https://remote.invalid"\nSERVICE_ROLE_KEY="test-only"',
-  ]) {
+test("launch needs only npm on first run and forces the local database", () => {
+  for (const installed of [false, true]) {
     const calls = [];
-    assert.throws(() => simulate({ status, calls }), /Supabase/);
-    assert.ok(calls.every(({ command }) => command !== process.execPath));
+    startPlanner((command, args) => calls.push([command, args]), installed);
+    const vite = [
+      process.execPath,
+      [
+        "node_modules/vite/bin/vite.js",
+        "--mode",
+        "sqlite",
+        "--host",
+        "localhost",
+        "--port",
+        "5173",
+        "--strictPort",
+        "--open",
+      ],
+    ];
+    assert.deepEqual(calls, installed ? [vite] : [["npm", ["ci"]], vite]);
   }
 });

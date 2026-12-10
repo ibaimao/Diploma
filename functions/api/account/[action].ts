@@ -4,23 +4,24 @@ import {
   type Session,
 } from "@supabase/supabase-js";
 
+import {
+  AccountError,
+  accountFields,
+  accountResponse,
+  cookie,
+  invalidLogin,
+  limited,
+  loginFields,
+  profileFields,
+  validateRegistration,
+  validateRequest,
+} from "../../../server/account-http.ts";
+
 interface Bindings {
   SUPABASE_URL: string;
   SUPABASE_SECRET_KEY: string;
 }
 type Context = { request: Request; env: Bindings; params: { action: string } };
-const handlePattern = /^[A-Za-zА-Яа-яЁё0-9_.-]{3,32}$/u;
-const limited = "Слишком много попыток входа. Повторите через 15 минут.";
-const invalidLogin = "Неверный логин или пароль.";
-
-class AccountError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 function authError(error: AuthError): never {
   if (error.message.includes("planner_login_limit"))
     throw new AccountError(429, limited);
@@ -31,13 +32,6 @@ function authError(error: AuthError): never {
   if (error.status && error.status >= 500)
     throw new AccountError(503, "Сервис аккаунтов временно недоступен.");
   throw new AccountError(400, "Проверьте введённые данные.");
-}
-function cookie(request: Request, name: string) {
-  return request.headers
-    .get("cookie")
-    ?.split(/;\s*/)
-    .find((s) => s.startsWith(name + "="))
-    ?.slice(name.length + 1);
 }
 const accessCookie = "__Host-planner-access";
 const refreshCookie = "__Host-planner-refresh";
@@ -55,16 +49,7 @@ function sessionCookies(headers: Headers, session: Session | null) {
 
 async function account({ request, params, env }: Context, headers: Headers) {
   const action = params.action;
-  if (!["session", "profile", "register", "login", "logout"].includes(action))
-    throw new AccountError(404, "Действие не найдено.");
-  if (request.method !== (action === "session" ? "GET" : "POST"))
-    throw new AccountError(405, "Метод недоступен.");
-  if (
-    request.method === "POST" &&
-    (request.headers.get("origin") !== new URL(request.url).origin ||
-      !request.headers.get("content-type")?.startsWith("application/json"))
-  )
-    throw new AccountError(403, "Недопустимый запрос.");
+  validateRequest(request, action);
   const access = cookie(request, accessCookie);
   const refresh = cookie(request, refreshCookie);
   if (action === "session" && !access && !refresh) return { profile: null };
@@ -83,25 +68,10 @@ async function account({ request, params, env }: Context, headers: Headers) {
     },
     global: { headers: ip ? { "Sb-Forwarded-For": ip } : {} },
   });
-  const raw = request.method === "POST" ? await request.text() : "{}";
-  if (raw.length > 4096) throw new AccountError(413, "Слишком большой запрос.");
-  let data;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    throw new AccountError(400, "Некорректный запрос.");
-  }
-  if (!data || typeof data !== "object" || Array.isArray(data))
-    throw new AccountError(400, "Некорректный запрос.");
-  const field = (key: string) =>
-    typeof data[key] === "string" ? (data[key] as string) : "";
-  const handle = field("login").trim();
-  const password = field("password");
-  if (["register", "login"].includes(action) && !handlePattern.test(handle))
-    throw new AccountError(
-      400,
-      "Логин должен содержать от 3 до 32 букв, цифр или знаков . _ -",
-    );
+  const field = await accountFields(request);
+  const { handle, password } = ["register", "login"].includes(action)
+    ? loginFields(field)
+    : { handle: "", password: "" };
   async function lookup() {
     const { data, error } = await client.rpc("account_login_email", { handle });
     if (error) throw error;
@@ -118,10 +88,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
   }
   switch (action) {
     case "register": {
-      if (password.length < 8)
-        throw new AccountError(400, "Введите не менее 8 символов пароля.");
-      if (password !== field("repeat"))
-        throw new AccountError(400, "Пароли должны совпадать.");
+      validateRegistration(password, field("repeat"));
       if (await lookup()) throw new AccountError(409, "Этот логин уже занят.");
       const { data, error } = await client.auth.signUp({
         // Supabase password accounts need an identifier in email format.
@@ -224,20 +191,8 @@ async function account({ request, params, env }: Context, headers: Headers) {
         const table = scoped.from("profiles");
         if (action === "session")
           return table.select("*").eq("id", owner).single();
-        const name = field("name").trim(),
-          avatar = field("avatar"),
-          goal = field("goal");
-        if (
-          !name ||
-          Array.from(name).length > 64 ||
-          !["cat", "fox", "koala", "panda"].includes(avatar) ||
-          !["", "study", "work", "daily"].includes(goal)
-        )
-          throw new AccountError(400, "Проверьте имя, аватар и цель.");
-        if (field("id") !== owner)
-          throw new AccountError(409, "Аккаунт изменился. Обновите страницу.");
         return table
-          .update({ display_name: name, avatar, goal: goal || null })
+          .update(profileFields(field, owner))
           .eq("id", owner)
           .select()
           .single();
@@ -257,22 +212,6 @@ async function account({ request, params, env }: Context, headers: Headers) {
   }
 }
 
-export async function onRequest(context: Context): Promise<Response> {
-  const headers = new Headers({
-    "Cache-Control": "no-store, private",
-    Vary: "Cookie",
-  });
-  try {
-    return Response.json(await account(context, headers), { headers });
-  } catch (error) {
-    const known = error instanceof AccountError;
-    return Response.json(
-      {
-        error: known
-          ? error.message
-          : "Не удалось связаться с сервисом аккаунтов.",
-      },
-      { status: known ? error.status : 503, headers },
-    );
-  }
+export function onRequest(context: Context): Promise<Response> {
+  return accountResponse((headers) => account(context, headers));
 }

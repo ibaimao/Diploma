@@ -7,8 +7,8 @@
     "node": ">=24.15.0"
   },
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
-    "test": "node --test tests/interface.test.mjs tests/start-local.test.mjs",
+    "dev": "vite --host localhost",
+    "test": "node --test tests/interface.test.mjs tests/start-local.test.mjs tests/sqlite-accounts.test.mjs",
     "typecheck": "tsc -b",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",

@@ -1,9 +1,10 @@
-// Integration with a local Pages server, Supabase Auth and PostgREST.
+// Browser account flows shared by the SQLite and Supabase backends.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 
 const origin = process.env.APP_URL ?? "http://localhost:8788";
+const localSQLite = process.env.TEST_LOCAL_ACCOUNTS === "1";
 if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname))
   throw new Error("Run account fixtures on a local test stack.");
 const uid = randomBytes(6).toString("hex");
@@ -92,7 +93,7 @@ try {
     400,
   );
   await register(loginA);
-  const emailA = await authIdentifier();
+  const emailA = localSQLite ? null : await authIdentifier();
   const first = await session();
   assert.equal(first.display_name, loginA);
   assert.equal(first.avatar, null);
@@ -131,7 +132,7 @@ try {
   await heading("Вход");
   await button("Создать аккаунт").click();
   await register(loginB);
-  const emailB = await authIdentifier();
+  const emailB = localSQLite ? null : await authIdentifier();
   await page.getByRole("radio", { name: "Кот" }).check();
   await page.locator("select[name=goal]").selectOption("study");
   await button("Сохранить профиль").click();
@@ -180,12 +181,14 @@ try {
     ).status,
     409,
   );
-  await context.clearCookies({ name: "__Host-planner-access" });
-  assert.equal(
-    (await session()).id,
-    first.id,
-    "Refresh cookie restores the same account",
-  );
+  if (!localSQLite) {
+    await context.clearCookies({ name: "__Host-planner-access" });
+    assert.equal(
+      (await session()).id,
+      first.id,
+      "Refresh cookie restores the same account",
+    );
+  }
   await menu();
   await button("Изменить профиль").click();
   await label("Имя").fill("Алиса Лиса");
@@ -211,7 +214,7 @@ try {
     await device.close();
   }
 
-  if (process.env.TEST_SUPABASE_ANON_KEY) {
+  if (!localSQLite && process.env.TEST_SUPABASE_ANON_KEY) {
     const base = process.env.TEST_SUPABASE_URL ?? "http://127.0.0.1:54321";
     assert(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
     const key = process.env.TEST_SUPABASE_ANON_KEY;
