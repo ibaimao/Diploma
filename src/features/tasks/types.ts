@@ -1,7 +1,8 @@
 export type TaskColor = "coral" | "peach" | "sage" | "blue";
 export type TaskPriority = "high" | "medium" | "low" | "none";
 export type TaskDeadline =
-  { kind: "date"; date: string } | { kind: "datetime"; at: string };
+  | { kind: "date"; date: string }
+  | { kind: "datetime"; at: string };
 
 /** Reserved for explicit work intervals; a deadline is never a start time. */
 export interface ScheduleBlock {
@@ -22,11 +23,19 @@ export interface Task {
   completed: boolean;
   completed_on?: string;
   completed_at?: string;
+  /** Local start when the user gave a time but no duration. */
+  planned_start?: string;
   schedule_blocks: ScheduleBlock[];
 }
 export type TaskInput = Omit<
   Task,
-  "id" | "completed" | "completed_on" | "completed_at" | "actual_minutes" | "schedule_blocks"
+  | "id"
+  | "completed"
+  | "completed_on"
+  | "completed_at"
+  | "actual_minutes"
+  | "schedule_blocks"
+  | "planned_start"
 >;
 
 // Archived reference fixture, never loaded into user storage.

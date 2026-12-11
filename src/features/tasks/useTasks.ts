@@ -1,6 +1,6 @@
 import { usePlannerStorage } from "../../shared/plannerStorage";
 import { useCallback, useEffect, useState } from "react";
-import { assertFree, loadEvents } from "../calendar/scheduling";
+import { assertFree, loadEvents, taskIntervals } from "../calendar/scheduling";
 import { deadlineAt } from "./taskDates";
 import type { Task } from "./types";
 import { createTaskRepository, TASKS_KEY } from "./taskStorage";
@@ -31,30 +31,30 @@ export function useTasks() {
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, [reload, storage]);
+  function changeOrThrow(update: (current: Task[]) => Task[]): true {
+    const repository = createTaskRepository(storage);
+    const next = update(repository.load());
+    const events = loadEvents(storage);
+    for (const task of next)
+      for (const { start, end } of taskIntervals(task)) {
+        if (
+          task.deadline &&
+          (task.planned_start ? start : end) >
+            deadlineAt(task.deadline) + (task.deadline.kind === "date" ? 1 : 0)
+        )
+          throw new Error(
+            "Нельзя разместить задачу после срока выполнения: задача закончится позже установленного срока.",
+          );
+        assertFree(start, end, next, events, task.id);
+      }
+    repository.save(next);
+    setTasks(next);
+    setError("");
+    return true;
+  }
   function change(update: (current: Task[]) => Task[]): boolean {
     try {
-      const repository = createTaskRepository(storage);
-      const next = update(repository.load());
-      const events = loadEvents(storage);
-      for (const task of next)
-        for (const block of task.schedule_blocks) {
-          const start = Date.parse(block.starts_at),
-            end = Date.parse(block.ends_at);
-          if (
-            task.deadline &&
-            end >
-              deadlineAt(task.deadline) +
-                (task.deadline.kind === "date" ? 1 : 0)
-          )
-            throw new Error(
-              "Нельзя разместить задачу после срока выполнения: задача закончится позже установленного срока.",
-            );
-          assertFree(start, end, next, events, task.id);
-        }
-      repository.save(next);
-      setTasks(next);
-      setError("");
-      return true;
+      return changeOrThrow(update);
     } catch (cause) {
       setError(
         `Изменения не сохранены. ${cause instanceof Error ? cause.message : "Проверьте доступ к хранилищу."}`,
@@ -62,5 +62,5 @@ export function useTasks() {
       return false;
     }
   }
-  return { tasks, error, ready, change, reload };
+  return { tasks, error, ready, change, changeOrThrow, reload };
 }

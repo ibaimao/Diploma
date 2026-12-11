@@ -55,6 +55,9 @@ export function TaskDetails({
       >
         <div className="day-heading">
           <h2>{task.title}</h2>
+          <button className="action-pill action-blue" onClick={onEdit}>
+            Редактировать
+          </button>
           <button
             ref={close}
             className="day-close"
@@ -103,6 +106,12 @@ export function TaskDetails({
               </dd>
             </>
           )}
+          {task.planned_start && (
+            <>
+              <dt>Время начала</dt>
+              <dd>{task.planned_start}</dd>
+            </>
+          )}
           {task.schedule_blocks.map((block) => (
             <div key={block.id}>
               <dt>Запланированное время</dt>
@@ -138,9 +147,6 @@ export function TaskDetails({
         </dl>
         {error && <p role="alert">{error}</p>}
         <div className="editor-actions task-details-actions">
-          <button className="action-pill action-blue" onClick={onEdit}>
-            Редактировать
-          </button>
           {!task.completed && (
             <button className="action-pill action-yellow" onClick={onStart}>
               Начать работу

@@ -17,9 +17,21 @@ import { TaskDetails } from "../features/tasks/TaskDetails";
 import { AdvancedTaskEditor } from "../features/tasks/TaskEditor";
 import { editTask, deleteTask } from "../features/tasks/taskModel";
 import type { Task, TaskInput } from "../features/tasks/types";
+import { usePlannerStorage } from "../shared/plannerStorage";
+import { placeTask, loadEvents } from "../features/calendar/scheduling";
+import {
+  isSlotAvailable,
+  slotClock,
+  type Slot,
+} from "../features/calendar/smartPlanning";
+import { readDurations } from "../features/timer/pomodoro";
 import { localDay } from "../shared/time";
 
 export function App({ account }: { account?: ReactNode }) {
+  const storage = usePlannerStorage();
+  const [reveal, setReveal] = useState<{ id: string; day: string } | null>(
+    null,
+  );
   const taskStore = useTasks();
   const pomodoro = usePomodoro(taskStore);
   const [section, setSection] = useState<Section>("tasks");
@@ -32,13 +44,56 @@ export function App({ account }: { account?: ReactNode }) {
   function navigate(next: Section) {
     setSelection(null);
     setPlacement(null);
+    setReveal(null);
     setSection(next);
   }
   const open = (item: Task) => setSelection({ id: item.id, edit: false });
-  function save(input: TaskInput) {
+  function save(input: TaskInput, start?: string) {
     return (
-      !!task && taskStore.change((current) => editTask(current, task.id, input))
+      !!task &&
+      taskStore.changeOrThrow((current) =>
+        editTask(current, task.id, input, readDurations(storage), start),
+      )
     );
+  }
+  function confirmSlot(draft: Task, slot: Slot, editing: boolean) {
+    taskStore.changeOrThrow((current) => {
+      const previous = current.find((item) => item.id === draft.id);
+      if (editing && !previous) throw new Error("Задача уже удалена.");
+      const events = loadEvents(storage);
+      const settings = readDurations(storage);
+      if (!isSlotAvailable(slot, draft, current, events, new Date(), settings))
+        throw new Error(
+          "Это время больше недоступно. Выберите другой вариант или повторите подбор.",
+        );
+      const updated = previous
+        ? current.map((item) =>
+            item.id === draft.id
+              ? {
+                  ...item,
+                  title: draft.title,
+                  note: draft.note,
+                  estimated_minutes: draft.estimated_minutes,
+                  category: draft.category,
+                  priority: draft.priority,
+                  deadline: draft.deadline,
+                }
+              : item,
+          )
+        : [...current, draft];
+      return placeTask(
+        updated,
+        draft.id,
+        slot.day,
+        slotClock(slot.start),
+        events,
+        settings,
+      );
+    });
+    setSelection(null);
+    setPlacement(null);
+    setReveal({ id: draft.id, day: slot.day });
+    setSection("calendar");
   }
   return (
     <div className="app">
@@ -64,6 +119,7 @@ export function App({ account }: { account?: ReactNode }) {
           >
             {section === "tasks" && (
               <TasksPanel
+                onPlace={confirmSlot}
                 store={taskStore}
                 onOpen={open}
                 onToggle={pomodoro.toggleCompletion}
@@ -71,7 +127,10 @@ export function App({ account }: { account?: ReactNode }) {
             )}
             {section === "calendar" && (
               <CalendarPanel
+                onPlace={confirmSlot}
                 store={taskStore}
+                onReveal={setReveal}
+                reveal={reveal}
                 placement={placement}
                 setPlacement={setPlacement}
                 onOpen={open}
@@ -99,14 +158,14 @@ export function App({ account }: { account?: ReactNode }) {
               <AdvancedTaskEditor
                 task={task}
                 day={localDay(new Date())}
-                onSave={save}
+                onPlace={confirmSlot}
+                onSave={(input, _mode, start) => save(input, start)}
                 onClose={() => setSelection(null)}
                 onDelete={() =>
                   taskStore.change((current) => deleteTask(current, task.id))
                 }
-                onReschedule={(input, mode) => {
-                  if (!save(input)) return false;
-                  setPlacement({ id: task.id, mode, chooseDay: true });
+                onReschedule={(input) => {
+                  setPlacement({ id: task.id, draft: input, chooseDay: true });
                   setSection("calendar");
                   return true;
                 }}

@@ -5,7 +5,7 @@ import {
   textCharacters,
   validateInput,
 } from "./taskModel";
-import { isInstant, isLocalDate } from "./taskDates";
+import { isInstant, isLocalDate, exactDeadline } from "./taskDates";
 import { localDay } from "../../shared/time";
 
 export const TASKS_KEY = "study-planner.tasks.v2";
@@ -38,6 +38,15 @@ function parseTasks(value: unknown): Task[] {
     )
       throw new Error("Некорректные данные задач.");
     validateInput(item as Task, (item as Task).title);
+    if (task.planned_start !== undefined) {
+      if (
+        !isLocalDate(task.planned_date) ||
+        typeof task.planned_start !== "string" ||
+        task.schedule_blocks.length
+      )
+        throw new Error("Некорректное время начала задачи.");
+      exactDeadline(task.planned_date, task.planned_start);
+    }
     const blockIds = new Set<string>();
     for (const item of task.schedule_blocks) {
       const block = record(item);

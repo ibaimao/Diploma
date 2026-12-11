@@ -855,7 +855,7 @@ test("Exact deadlines reject late starts and overruns; rejected placement never 
     "15:00",
     [],
   );
-  assert.equal(new Date(placed[0].schedule_blocks[0].ends_at).getHours(), 17);
+  assert.equal(time.localDateTime(new Date(placed[0].schedule_blocks[0].ends_at)), "2027-11-20T17:30");
   for (const [day, at] of [
     ["2027-11-20", "17:00"],
     ["2027-11-21", "10:00"],
@@ -883,7 +883,7 @@ test("Date deadline includes local day boundary; no duration creates a date only
     [task],
     task.id,
     "2027-11-20",
-    "23:00",
+    "22:50",
     [],
   );
   assert.equal(
@@ -1148,16 +1148,19 @@ test("Pomodoro restores the correct phase after several cycles in the background
 
 test("Slot suggestions fit the selected day, current time, recurring events, other tasks and deadline", () => {
   const day = "2027-06-07";
-  const now = new Date(day + "T09:00:10");
-  const task = model.createTask(input({ planned_date: day, estimated_minutes: 30,
-    deadline: dates.exactDeadline(day, "11:00") }), "target");
-  const other = model.createTask(input({ estimated_minutes: 30 }), "busy");
-  const tasks = scheduling.placeTask([task, other], "busy", day, "10:00", []);
-  const event = { id: "class", title: "Лекция", date: "2027-05-31", weekly: true, start: "09:00", end: "10:00" };
-  assert.deepEqual(scheduling.suggestSlot(task, day, tasks, [event], now), { start: "10:30", end: "11:00" });
-  assert.equal(scheduling.suggestSlot({ ...task, estimated_minutes: 31 }, day, tasks, [event], now), null);
-  assert.deepEqual(scheduling.suggestSlot(task, day, [], [], now), { start: "09:01", end: "09:31" });
-  assert.equal(scheduling.suggestSlot(task, day, [], [], new Date(day + "T23:59")), null);
+  const now = new Date(day + "T08:00:10");
+  const task = model.createTask(input({ estimated_minutes: 25, deadline: dates.exactDeadline(day, "11:00") }), "target");
+  const busy = model.createTask(input({ estimated_minutes: 35 }), "busy");
+  const tasks = scheduling.placeTask([task, busy], busy.id, day, "10:00", []);
+  const event = { id: "class", title: "Лекция", date: "2027-05-31", weekly: true, start: "08:35", end: "10:00" };
+  const slots = [...scheduling.suggestSlot(task, day, tasks, [event], now)];
+  // Breakfast must fit before the lecture. The existing task includes one break.
+  assert.equal(slots.length, 0);
+  const later = { ...task, deadline: dates.exactDeadline(day, "11:05") };
+  const [only] = scheduling.suggestSlot(later, day, tasks, [event], now);
+  assert.deepEqual(only, { day, start: +new Date(day+"T10:40"), end: +new Date(day+"T11:05") });
+  assert.equal(scheduling.suggestSlot(task, day, [], [], now).next().value.start, +new Date(day+"T08:01"));
+  assert.equal(scheduling.suggestSlot(task, day, [], [], new Date(day + "T23:59")).next().done, true);
 });
 
 test("The title limit applies to new and renamed tasks while legacy names round-trip intact", () => {

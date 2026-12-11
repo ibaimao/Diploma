@@ -72,10 +72,12 @@ assert.equal(tasks[0].schedule_blocks.length, 1);
 assert.equal(
   Date.parse(tasks[0].schedule_blocks[0].ends_at) -
     Date.parse(tasks[0].schedule_blocks[0].starts_at),
-  7200000,
+  150 * 60000,
 );
 const schedule = page.getByRole("dialog", { name: "Расписание дня" });
-await schedule.getByText("10:00 – 12:00", { exact: true }).waitFor();
+await page.locator(".fc-dayGridWeek-view .placed-task").waitFor();
+await page.locator(`th[data-date="${day}"] [data-navlink]`).click();
+await schedule.getByText("10:00 – 12:30", { exact: true }).waitFor();
 const completeInDay = schedule.getByRole("button", {
   name: "Выполнено: Проверка размещения",
 });
@@ -91,12 +93,12 @@ await schedule.getByRole("button", { name: "Добавить задачу" }).cl
 await page.locator("[name=title]").fill("Задача со временем");
 await page.getByRole("switch", { name: "Добавить время выполнения" }).check();
 await page.locator("[name=minutes]").fill("20");
-await page.getByRole("button", { name: "Сохранить", exact: true }).click();
-await schedule.getByLabel("Время начала").fill("10:30");
-await schedule.getByRole("button", { name: "Разместить", exact: true }).click();
-await schedule.getByRole("alert").filter({ hasText: "занято" }).waitFor();
-await schedule.getByLabel("Время начала").fill("12:30");
-await schedule.getByRole("button", { name: "Разместить", exact: true }).click();
+const editor = page.locator("dialog.task-dialog");
+await editor.getByLabel("Время начала").fill("10:30");
+await editor.getByRole("button", { name: "Сохранить" }).click();
+await editor.getByRole("alert").filter({ hasText: "занято" }).waitFor();
+await editor.getByLabel("Время начала").fill("12:30");
+await editor.getByRole("button", { name: "Сохранить" }).click();
 await schedule.getByText("12:30 – 12:50", { exact: true }).waitFor();
 await schedule
   .getByRole("button", { name: "Выполнено: Задача со временем" })

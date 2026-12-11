@@ -29,7 +29,16 @@ export function calendarEntries(
       durationEditable: false,
       extendedProps: { taskId: task.id, order },
     };
-    if (timeline && task.schedule_blocks.length) {
+    if (timeline && task.planned_start) {
+      entries.push({
+        ...common,
+        id: task.id,
+        title: task.planned_start + " · " + task.title,
+        start: task.planned_date + "T" + task.planned_start,
+        allDay: false,
+        display: "list-item",
+      });
+    } else if (timeline && task.schedule_blocks.length) {
       for (const block of task.schedule_blocks) {
         entries.push({
           ...common,

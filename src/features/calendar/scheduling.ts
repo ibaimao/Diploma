@@ -1,6 +1,7 @@
 import type { Task } from "../tasks/types";
 import { deadlineAt, exactDeadline, isLocalDate } from "../tasks/taskDates";
-import { localDay, localDateTime } from "../../shared/time";
+import { calendarMinutes, defaults, type Durations } from "../timer/pomodoro";
+import { localDay } from "../../shared/time";
 
 export interface FixedEvent {
   id: string;
@@ -81,6 +82,22 @@ export function eventInterval(event: FixedEvent, day: string) {
   };
 }
 const overlaps = (a: number, b: number, c: number, d: number) => a < d && c < b;
+export const deadlineLimit = (task: Task) =>
+  task.deadline
+    ? deadlineAt(task.deadline) + (task.deadline.kind === "date" ? 1 : 0)
+    : Infinity;
+
+export function taskIntervals(task: Task) {
+  if (task.planned_date && task.planned_start) {
+    const start = Date.parse(task.planned_date + "T" + task.planned_start);
+    // A known start is a point appointment, with no invented duration in storage.
+    return [{ start, end: start + 1 }];
+  }
+  return task.schedule_blocks.map((block) => ({
+    start: Date.parse(block.starts_at),
+    end: Date.parse(block.ends_at),
+  }));
+}
 export function assertFree(
   start: number,
   end: number,
@@ -92,13 +109,8 @@ export function assertFree(
     tasks.some(
       (task) =>
         task.id !== excludeTask &&
-        task.schedule_blocks.some((block) =>
-          overlaps(
-            start,
-            end,
-            Date.parse(block.starts_at),
-            Date.parse(block.ends_at),
-          ),
+        taskIntervals(task).some((block) =>
+          overlaps(start, end, block.start, block.end),
         ),
     )
   )
@@ -125,35 +137,38 @@ export function placeTask(
   day: string,
   time: string | null,
   events: FixedEvent[],
+  settings: Durations = defaults,
 ): Task[] {
   const task = tasks.find((task) => task.id === id);
   if (!task) throw new Error("Задача уже удалена.");
   if (!isLocalDate(day)) throw new Error("Выберите дату.");
   let schedule_blocks: Task["schedule_blocks"] = [];
-  if (task.estimated_minutes !== null) {
-    if (time === null)
-      throw new Error("Выберите время начала в расписании дня.");
+  let planned_start: string | undefined;
+  if (time) {
     const exact = exactDeadline(day, time);
     const start = Date.parse(exact.kind === "datetime" ? exact.at : "");
-    const end = start + task.estimated_minutes * 60000;
+    const end =
+      start + calendarMinutes(task.estimated_minutes ?? 0, settings) * 60000;
     if (!Number.isFinite(end) || !Number.isFinite(new Date(end).getTime()))
       throw new Error("Слишком большая длительность.");
     // An interval ending exactly at next midnight still fits a date-only deadline.
-    const limit = task.deadline
-      ? deadlineAt(task.deadline) + (task.deadline.kind === "date" ? 1 : 0)
-      : Infinity;
-    if (end > limit)
+    if (
+      end > deadlineLimit(task) ||
+      (task.deadline?.kind === "date" && day > task.deadline.date)
+    )
       throw new Error(
         "Нельзя разместить задачу после срока выполнения: задача закончится позже установленного срока.",
       );
-    assertFree(start, end, tasks, events, id);
-    schedule_blocks = [
-      {
-        id: task.schedule_blocks[0]?.id ?? crypto.randomUUID(),
-        starts_at: new Date(start).toISOString(),
-        ends_at: new Date(end).toISOString(),
-      },
-    ];
+    assertFree(start, Math.max(start + 1, end), tasks, events, id);
+    if (!task.estimated_minutes) planned_start = time;
+    else
+      schedule_blocks = [
+        {
+          id: task.schedule_blocks[0]?.id ?? crypto.randomUUID(),
+          starts_at: new Date(start).toISOString(),
+          ends_at: new Date(end).toISOString(),
+        },
+      ];
   } else if (
     task.deadline &&
     day >
@@ -164,7 +179,9 @@ export function placeTask(
     throw new Error("Нельзя разместить задачу после срока выполнения");
   }
   return tasks.map((item) =>
-    item.id === id ? { ...item, planned_date: day, schedule_blocks } : item,
+    item.id === id
+      ? { ...item, planned_date: day, planned_start, schedule_blocks }
+      : item,
   );
 }
 export function assertEventFree(
@@ -176,20 +193,15 @@ export function assertEventFree(
   if (!event.start || !event.end) return;
   // Task blocks are finite; check each occurrence they can overlap, including midnight crossings.
   for (const task of tasks)
-    for (const block of task.schedule_blocks) {
-      const cursor = new Date(block.starts_at);
+    for (const block of taskIntervals(task)) {
+      const cursor = new Date(block.start);
       cursor.setHours(0, 0, 0, 0);
-      while (cursor.getTime() < Date.parse(block.ends_at)) {
+      while (cursor.getTime() < block.end) {
         const day = localDay(cursor);
         const interval = eventInterval(event, day);
         if (
           interval &&
-          overlaps(
-            interval.start,
-            interval.end,
-            Date.parse(block.starts_at),
-            Date.parse(block.ends_at),
-          )
+          overlaps(interval.start, interval.end, block.start, block.end)
         )
           throw new Error(
             "Событие пересекается с задачей. Выберите другое время.",
@@ -209,48 +221,4 @@ export function assertEventFree(
   }
 }
 
-// Find the first continuous gap in this local day, excluding the task's own placement.
-export function suggestSlot(
-  task: Task,
-  day: string,
-  tasks: Task[],
-  events: FixedEvent[],
-  now: Date,
-) {
-  if (!task.estimated_minutes) return null;
-  const midnight = new Date(`${day}T00:00`);
-  const tomorrow = new Date(midnight);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const duration = task.estimated_minutes * 60_000;
-  const limit = Math.min(
-    tomorrow.getTime(),
-    task.deadline
-      ? deadlineAt(task.deadline) + (task.deadline.kind === "date" ? 1 : 0)
-      : Infinity,
-  );
-  const busy = tasks
-    .filter((other) => other.id !== task.id)
-    .flatMap((other) =>
-      other.schedule_blocks.map((block) => ({
-        start: Date.parse(block.starts_at),
-        end: Date.parse(block.ends_at),
-      })),
-    );
-  for (const event of events) {
-    const interval = eventInterval(event, day);
-    if (interval) busy.push(interval);
-  }
-  let start = Math.max(
-    midnight.getTime(),
-    Math.ceil(now.getTime() / 60_000) * 60_000,
-  );
-  for (const interval of busy.sort((a, b) => a.start - b.start)) {
-    if (start + duration <= interval.start) break;
-    start = Math.max(start, Math.ceil(interval.end / 60_000) * 60_000);
-  }
-  if (start + duration > limit) return null;
-  return {
-    start: localDateTime(new Date(start)).slice(11, 16),
-    end: localDateTime(new Date(start + duration)).slice(11, 16),
-  };
-}
+export { suggestSlot } from "./smartPlanning";

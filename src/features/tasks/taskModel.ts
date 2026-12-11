@@ -1,5 +1,6 @@
 import type { Task, TaskColor, TaskInput, TaskPriority } from "./types";
-import { placeTask } from "../calendar/scheduling";
+import { defaults, type Durations } from "../timer/pomodoro";
+import { placeTask, taskIntervals } from "../calendar/scheduling";
 import { localDay, localDateTime } from "../../shared/time";
 import { deadlineAt, isLocalDate, isInstant } from "./taskDates";
 
@@ -85,7 +86,13 @@ export function createTask(input: TaskInput, id = crypto.randomUUID()): Task {
     schedule_blocks: [],
   };
 }
-export function editTask(tasks: Task[], id: string, input: TaskInput): Task[] {
+export function editTask(
+  tasks: Task[],
+  id: string,
+  input: TaskInput,
+  settings: Durations = defaults,
+  start?: string,
+): Task[] {
   const previous = tasks.find((task) => task.id === id);
   if (!previous) throw new Error("Задача уже удалена. Обновите список.");
   const clean = validateInput(input, previous.title);
@@ -108,24 +115,37 @@ export function editTask(tasks: Task[], id: string, input: TaskInput): Task[] {
   if (
     !task.planned_date &&
     previous.planned_date &&
-    task.schedule_blocks.length
+    (task.planned_start || task.schedule_blocks.length)
   ) {
     return next.map((item) =>
-      item.id === id ? { ...item, schedule_blocks: [] } : item,
+      item.id === id
+        ? { ...item, planned_start: undefined, schedule_blocks: [] }
+        : item,
     );
   }
+  const previousTime =
+    previous.planned_start ??
+    (previous.schedule_blocks[0]
+      ? localDateTime(new Date(previous.schedule_blocks[0].starts_at)).slice(
+          11,
+          16,
+        )
+      : "");
+  const nextTime = start ?? previousTime;
   if (
-    task.schedule_blocks.length &&
     task.planned_date &&
-    (previous.planned_date !== task.planned_date ||
-      previous.estimated_minutes !== task.estimated_minutes)
+    (nextTime !== previousTime ||
+      (nextTime &&
+        (previous.planned_date !== task.planned_date ||
+          previous.estimated_minutes !== task.estimated_minutes)))
   ) {
     return placeTask(
       next,
       id,
       task.planned_date,
-      localDateTime(new Date(task.schedule_blocks[0].starts_at)).slice(11, 16),
+      nextTime || null,
       [],
+      settings,
     );
   }
   return next;
@@ -170,8 +190,8 @@ export function sortForSchedule(tasks: Task[], today?: string) {
   const start = (task: Task) =>
     today && task.planned_date !== today
       ? Infinity
-      : task.schedule_blocks.reduce(
-          (first, block) => Math.min(first, Date.parse(block.starts_at)),
+      : taskIntervals(task).reduce(
+          (first, block) => Math.min(first, block.start),
           Infinity,
         );
   return sortByDeadline(tasks).sort((a, b) => {

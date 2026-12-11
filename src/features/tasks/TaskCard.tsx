@@ -34,6 +34,9 @@ export function TaskCard({
         >
           {task.title}
         </button>
+        {showIntervals && task.planned_start && (
+          <small className="scheduled-interval">{task.planned_start}</small>
+        )}
         {showIntervals &&
           task.schedule_blocks.map((block) => (
             <small className="scheduled-interval" key={block.id}>

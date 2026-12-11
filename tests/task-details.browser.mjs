@@ -169,7 +169,10 @@ try {
     await checkPill("Редактировать", blue);
     await checkPill("Выполнить задачу", green);
     const actions = card.locator(".task-details-actions button");
-    assert.equal(await actions.count(), 3);
+    assert.equal(await actions.count(), 2);
+    const edit = await card.getByRole("button", { name: "Редактировать" }).boundingBox();
+    const close = await card.getByRole("button", { name: "Закрыть карточку" }).boundingBox();
+    assert(edit.x + edit.width <= close.x && Math.abs(edit.y - close.y) < 2);
     assert.ok(
       await actions.evaluateAll((buttons) => {
         const boxes = buttons.map((el) => el.getBoundingClientRect());
@@ -215,7 +218,7 @@ try {
     let [task] = await savedTasks();
     assert.equal(task.schedule_blocks[0].starts_at, "2026-12-09T12:15:00.000Z");
     assert.equal(task.note, note + "!");
-    await button("Закрыть расписание дня").click();
+    await page.locator(".fc-dayGridWeek-view .placed-task").waitFor();
     await page
       .locator(".fc-event-title")
       .filter({ hasText: title })
@@ -223,12 +226,13 @@ try {
       .click();
     await card.getByRole("button", { name: "Редактировать" }).click();
     await button("Помочь подобрать время").click();
-    await selectDay("2026-12-10");
-    await button("Подтвердить время").click();
+    const option = page.locator(".option-card").first();
+    const suggestedDay = await option.getAttribute("data-day");
+    await option.getByRole("button", {name:"Разместить"}).click();
     [task] = await savedTasks();
-    assert.equal(task.planned_date, "2026-12-10");
+    assert.equal(task.planned_date, suggestedDay);
     assert.equal(task.schedule_blocks.length, 1);
-    await openTask(title);
+    await page.locator(".placed-task").click();
     await card.getByRole("button", { name: "Выполнить задачу" }).click();
     assert.equal((await savedTasks())[0].completed, true);
 

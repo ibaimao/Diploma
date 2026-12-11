@@ -32,6 +32,13 @@ export function readDurations(storage?: Pick<Storage, "getItem">): Durations {
   return defaults;
 }
 
+/** A break is reserved between rounds, never after the last minute of work. */
+export function calendarMinutes(work: number, settings: Durations = defaults) {
+  const breaks = Math.max(0, Math.ceil(work / settings.work) - 1);
+  const long = Math.floor(breaks / 4);
+  return work + (breaks - long) * settings.short + long * settings.long;
+}
+
 export interface Session {
   started: boolean;
   phase: Phase;

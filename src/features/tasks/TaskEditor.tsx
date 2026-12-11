@@ -6,12 +6,29 @@ import {
   textCharacters,
   titleLimit,
   validateInput,
+  createTask,
   priorityLabels,
   noteLimit,
   categoryLimit,
 } from "./taskModel";
 import { exactDeadline } from "./taskDates";
 import { localDay, localDateTime } from "../../shared/time";
+
+import { usePlannerStorage } from "../../shared/plannerStorage";
+import { loadEvents, suggestSlot } from "../calendar/scheduling";
+import { createTaskRepository } from "./taskStorage";
+import {
+  PlacementOptions,
+  slotPages,
+  type Options,
+} from "../calendar/PlacementOptions";
+import {
+  planningLimits,
+  slotClock,
+  type Slot,
+} from "../calendar/smartPlanning";
+import { StartTime } from "../calendar/StartTime";
+import { readDurations } from "../timer/pomodoro";
 
 function LimitedTextField({
   name,
@@ -75,9 +92,11 @@ interface EditorProps {
   task?: Task;
   onReschedule?: (input: TaskInput, mode: PlanningMode) => boolean;
   planning?: boolean;
+  fixedDay?: boolean;
+  onPlace?: (draft: Task, slot: Slot, editing: boolean) => void;
 
   day: string;
-  onSave: (input: TaskInput, mode: PlanningMode) => boolean;
+  onSave: (input: TaskInput, mode: PlanningMode, start: string) => boolean;
   onDelete?: () => boolean;
   onClose: () => void;
 }
@@ -92,6 +111,8 @@ function TaskEditor({
   task,
   onReschedule,
   planning,
+  fixedDay,
+  onPlace,
 
   day,
   mode,
@@ -99,6 +120,19 @@ function TaskEditor({
   onDelete,
   onClose,
 }: EditorProps & { mode: "quick" | "advanced" }) {
+  const storage = usePlannerStorage();
+  const settings = readDurations(storage);
+  const [options, setOptions] = useState<Options | null>(null);
+  const [start, setStart] = useState(
+    task?.planned_start ??
+      (task?.schedule_blocks[0]
+        ? slotClock(Date.parse(task.schedule_blocks[0].starts_at))
+        : ""),
+  );
+  const [previewDay, setPreviewDay] = useState(
+    task ? (task.planned_date ?? "") : day,
+  );
+  const [estimate, setEstimate] = useState(task?.estimated_minutes ?? 0);
   const dialog = useRef<HTMLDialogElement>(null);
   const [planningMode, setPlanningMode] = useState<"manual" | "assisted">(
     "manual",
@@ -152,7 +186,7 @@ function TaskEditor({
       const plannedDate =
         mode === "quick"
           ? localDay(new Date())
-          : planning
+          : planning || fixedDay
             ? day
             : String(fields.get("planned_date"));
       let deadline: TaskDeadline | null = null;
@@ -163,6 +197,17 @@ function TaskEditor({
           mode === "quick" || withTime
             ? exactDeadline(date, String(fields.get("deadline_time")))
             : { kind: "date", date };
+      }
+      const action = (
+        (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+      )?.value;
+      const method =
+        action === "manual" || action === "assisted" ? action : planningMode;
+      if (method === "assisted" && !duration) {
+        setWithDuration(true);
+        throw new Error(
+          "Для подбора времени укажите предполагаемую длительность.",
+        );
       }
       const input = validateInput(
         {
@@ -176,25 +221,34 @@ function TaskEditor({
         },
         task?.title,
       );
-      const action = (
-        (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
-      )?.value;
-      const method =
-        action === "manual" || action === "assisted" ? action : planningMode;
-      if (
-        method === "assisted" &&
-        (planning || action === "assisted") &&
-        !duration
-      ) {
-        setWithDuration(true);
-        throw new Error(
-          "Для подбора времени укажите предполагаемую длительность.",
+      if (method === "assisted" && onPlace) {
+        const draft = task ? { ...task, ...input } : createTask(input);
+        const tasks = createTaskRepository(storage).load();
+        const events = loadEvents(storage);
+        const onlyDay = fixedDay ? plannedDate : null;
+        const next = slotPages(
+          suggestSlot(draft, onlyDay, tasks, events, new Date(), settings),
         );
+        const page = next();
+        if (!page.cards.length) {
+          const horizon =
+            !onlyDay && !draft.deadline
+              ? ` Поиск охватывал ближайшие ${planningLimits.horizonDays} дней.`
+              : "";
+          throw new Error(
+            "Не удалось найти подходящее свободное время." + horizon,
+          );
+        }
+        setError("");
+        setOptions({ task: draft, tasks, events, page, next });
+        return;
       }
+      if (start && !input.planned_date && !planning)
+        throw new Error("Выберите дату для указанного времени начала.");
       if (
         action && onReschedule
           ? onReschedule(input, method)
-          : onSave(input, method)
+          : onSave(input, method, start)
       ) {
         onClose();
       } else
@@ -205,8 +259,9 @@ function TaskEditor({
       setError(cause instanceof Error ? cause.message : "Проверьте поля.");
     }
   }
-  return (
+  const editor = (
     <dialog
+      data-choosing={Boolean(options)}
       ref={dialog}
       className="task-dialog"
       aria-labelledby="task-editor-title"
@@ -310,10 +365,14 @@ function TaskEditor({
                 </button>
               ))}
             </fieldset>
-            {mode === "advanced" && !planning && (
+            {mode === "advanced" && !planning && !fixedDay && (
               <label>
                 Дата выполнения
                 <input
+                  onChange={(e) => {
+                    setPreviewDay(e.target.value);
+                    if (!e.target.value) setStart("");
+                  }}
                   name="planned_date"
                   type="date"
                   defaultValue={task ? (task.planned_date ?? "") : day}
@@ -333,7 +392,18 @@ function TaskEditor({
             {withDuration && (
               <fieldset>
                 <legend>Предполагаемая длительность</legend>
-                <div className="duration-fields">
+                <div
+                  className="duration-fields"
+                  onChange={(event) => {
+                    const data = new FormData(
+                      event.currentTarget.closest("form")!,
+                    );
+                    setEstimate(
+                      Number(data.get("hours")) * 60 +
+                        Number(data.get("minutes")),
+                    );
+                  }}
+                >
                   <label>
                     Часы
                     <input
@@ -418,7 +488,44 @@ function TaskEditor({
                 )}
               </fieldset>
             )}
-            {planning && (
+            {fixedDay && onPlace && (
+              <label className="editor-toggle">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={planningMode === "assisted"}
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    setPlanningMode(enabled ? "assisted" : "manual");
+                    setError("");
+                    if (!enabled) return;
+                    if (!withDuration || !estimate) {
+                      setWithDuration(true);
+                      setError(
+                        "Для подбора времени укажите предполагаемую длительность.",
+                      );
+                    } else if (title.trim()) {
+                      const button =
+                        event.currentTarget.form!.querySelector<HTMLButtonElement>(
+                          '[value="assisted"]',
+                        )!;
+                      event.currentTarget.form!.requestSubmit(button);
+                    }
+                  }}
+                />
+                Подобрать время
+              </label>
+            )}
+            {(!planning || fixedDay) && planningMode === "manual" && (
+              <StartTime
+                day={previewDay}
+                start={start}
+                onChange={setStart}
+                minutes={withDuration ? estimate : 0}
+                settings={settings}
+              />
+            )}
+            {planning && !fixedDay && (
               <fieldset className="planning-method">
                 <legend>Способ планирования</legend>
                 <label>
@@ -461,6 +568,15 @@ function TaskEditor({
                 Сохранить
               </button>
             </div>
+            {fixedDay && (
+              <button
+                hidden
+                type="submit"
+                value="assisted"
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+            )}
             {task && onReschedule && (
               <fieldset>
                 <legend>Изменить расписание</legend>
@@ -487,5 +603,20 @@ function TaskEditor({
         {error && <p role="alert">{error}</p>}
       </form>
     </dialog>
+  );
+  return (
+    <>
+      {editor}
+      {options && onPlace && (
+        <PlacementOptions
+          options={options}
+          onClose={() => setOptions(null)}
+          onPlace={(draft, slot) => {
+            onPlace(draft, slot, !!task);
+            onClose();
+          }}
+        />
+      )}
+    </>
   );
 }

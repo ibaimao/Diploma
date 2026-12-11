@@ -8,13 +8,12 @@ import ruLocale from "@fullcalendar/core/locales/ru";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { calendarEntries } from "./calendarEntries";
 import { DaySchedule } from "./DaySchedule";
-import { AdvancedTaskEditor, type PlanningMode } from "../tasks/TaskEditor";
+import { AdvancedTaskEditor } from "../tasks/TaskEditor";
 import { createTask, sortForSchedule } from "../tasks/taskModel";
-import type { Task } from "../tasks/types";
+import type { Task, TaskInput } from "../tasks/types";
 import type { useTasks } from "../tasks/useTasks";
 import { localDay, localDateTime } from "../../shared/time";
 import {
-  suggestSlot,
   assertEventFree,
   EVENTS_KEY,
   loadEvents,
@@ -26,9 +25,13 @@ import type { FixedEvent } from "./scheduling";
 import { createTaskRepository } from "../tasks/taskStorage";
 import { EventEditor } from "./EventEditor";
 
+import { readDurations } from "../timer/pomodoro";
+import { StartTime } from "./StartTime";
+import type { Slot } from "./smartPlanning";
+
 export interface Placement {
   id: string;
-  mode: PlanningMode;
+  draft?: TaskInput;
   chooseDay?: boolean;
 }
 
@@ -38,7 +41,13 @@ export function CalendarPanel({
   onToggle,
   placement,
   setPlacement,
+  onPlace,
+  reveal,
+  onReveal,
 }: {
+  reveal: { id: string; day: string } | null;
+  onReveal: (placed: { id: string; day: string }) => void;
+  onPlace: (task: Task, slot: Slot, editing: boolean) => void;
   onOpen: (task: Task) => void;
   onToggle: (task: Task) => void;
   placement: Placement | null;
@@ -70,12 +79,31 @@ export function CalendarPanel({
   const [events, setEvents] = useState<FixedEvent[]>([]);
   const [eventsReady, setEventsReady] = useState(false);
   const [eventError, setEventError] = useState("");
-  const pending = store.tasks.find((task) => task.id === pendingId);
-  const assisted = placement?.mode === "assisted";
-  const slot =
-    pending && dayOpen && assisted
-      ? suggestSlot(pending, selectedDay, store.tasks, events, new Date())
-      : null;
+  const savedPending = store.tasks.find((task) => task.id === pendingId);
+  const pending =
+    savedPending && placement?.draft
+      ? { ...savedPending, ...placement.draft }
+      : savedPending;
+  const [manualStart, setManualStart] = useState("");
+  const [highlight, setHighlight] = useState<string | null>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    setSelectedDay(reveal.day);
+    setDayOpen(false);
+    setMode("dayGridWeek");
+    calendar.current?.getApi().changeView("dayGridWeek", reveal.day);
+    setHighlight(reveal.id);
+    const focusFrame = requestAnimationFrame(() =>
+      frame.current
+        ?.querySelector(".placed-task")
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" }),
+    );
+    const timeout = window.setTimeout(() => setHighlight(null), 10000);
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      clearTimeout(timeout);
+    };
+  }, [reveal]);
   function reloadEvents() {
     try {
       setEvents(loadEvents(storage));
@@ -116,10 +144,24 @@ export function CalendarPanel({
     setSelectedDay(localDay(api.getDate()));
   }
   function place(id: string, day: string, time: string | null) {
-    const ok = store.change((current) =>
-      placeTask(current, id, day, time, loadEvents(storage)),
-    );
+    const ok = store.change((current) => {
+      const tasks =
+        placement?.id === id && placement.draft
+          ? current.map((item) =>
+              item.id === id ? { ...item, ...placement.draft } : item,
+            )
+          : current;
+      return placeTask(
+        tasks,
+        id,
+        day,
+        time,
+        loadEvents(storage),
+        readDurations(storage),
+      );
+    });
     if (ok) {
+      if (placement?.id === id) onReveal({ id, day });
       setPlacement(null);
       setNotice("");
     }
@@ -128,24 +170,15 @@ export function CalendarPanel({
   function openDay(date: Date) {
     const day = localDay(date);
     setSelectedDay(day);
-    if (
-      pending &&
-      pending.estimated_minutes === null &&
-      !place(pending.id, day, null)
-    )
-      return;
+    setManualStart("");
     setDayOpen(true);
   }
   const feedback = (choosingTime: boolean) => (
     <>
       {pending && (
         <div className="placement-banner" role="status">
-          {choosingTime
-            ? assisted
-              ? "Подбор времени"
-              : "Выберите время начала"
-            : "Выберите день"}{" "}
-          для задачи «{pending.title}»
+          {choosingTime ? "Выберите время начала" : "Выберите день"} для задачи
+          «{pending.title}»
           <button
             onClick={() => {
               setPlacement(null);
@@ -279,6 +312,9 @@ export function CalendarPanel({
             }}
             displayEventTime={false}
             eventDisplay="block"
+            eventClassNames={({ event }) =>
+              event.extendedProps.taskId === highlight ? ["placed-task"] : []
+            }
             eventOrder="order"
             eventOrderStrict
             events={(range, done) =>
@@ -348,28 +384,7 @@ export function CalendarPanel({
               onEvent={setEventEditor}
             >
               {feedback(true)}
-              {pending && assisted && (
-                <div className="time-placement">
-                  {slot ? (
-                    <>
-                      <span>
-                        Свободное время: {slot.start} – {slot.end}
-                      </span>
-                      <button
-                        onClick={() =>
-                          place(pending.id, selectedDay, slot.start)
-                        }
-                      >
-                        Подтвердить время
-                      </button>
-                    </>
-                  ) : (
-                    <p>На этот день подходящего интервала нет.</p>
-                  )}
-                  <button onClick={closeDay}>Выбрать другой день</button>
-                </div>
-              )}
-              {pending && !assisted && pending.estimated_minutes !== null && (
+              {pending && (
                 <>
                   <form
                     className="time-placement"
@@ -378,12 +393,16 @@ export function CalendarPanel({
                       const time = String(
                         new FormData(event.currentTarget).get("start"),
                       );
-                      place(pending.id, selectedDay, time);
+                      place(pending.id, selectedDay, time || null);
                     }}
                   >
-                    <label>
-                      Время начала <input type="time" name="start" required />
-                    </label>
+                    <StartTime
+                      day={selectedDay}
+                      start={manualStart}
+                      onChange={setManualStart}
+                      minutes={pending.estimated_minutes ?? 0}
+                      settings={readDurations(storage)}
+                    />
                     <button>Разместить</button>
                   </form>
                   <FullCalendar
@@ -423,28 +442,31 @@ export function CalendarPanel({
       {adding && (
         <AdvancedTaskEditor
           planning
+          fixedDay={dayOpen}
+          onPlace={onPlace}
           day={selectedDay}
           onClose={() => setAdding(false)}
-          onSave={(input, mode) => {
-            const task = createTask({ ...input, planned_date: null });
-            const placeOnOpenDay = dayOpen && task.estimated_minutes === null;
-            const ok = store.change((current) => {
+          onSave={(input, _mode, start) => {
+            const task = createTask({
+              ...input,
+              planned_date: dayOpen ? selectedDay : null,
+            });
+            store.changeOrThrow((current) => {
               const next = [...current, task];
-              return placeOnOpenDay
+              return dayOpen
                 ? placeTask(
                     next,
                     task.id,
                     selectedDay,
-                    null,
+                    start || null,
                     loadEvents(storage),
+                    readDurations(storage),
                   )
                 : next;
             });
-            if (ok) {
-              setPlacement(placeOnOpenDay ? null : { id: task.id, mode });
-              setNotice("");
-            }
-            return ok;
+            setPlacement(dayOpen ? null : { id: task.id });
+            setNotice("");
+            return true;
           }}
         />
       )}
