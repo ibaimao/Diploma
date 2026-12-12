@@ -8,6 +8,7 @@ import ruLocale from "@fullcalendar/core/locales/ru";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { calendarEntries } from "./calendarEntries";
 import { DaySchedule } from "./DaySchedule";
+import { DropTimeForm, UnplacedTasks } from "./UnplacedTasks";
 import { AdvancedTaskEditor } from "../tasks/TaskEditor";
 import { createTask, sortForSchedule } from "../tasks/taskModel";
 import type { Task, TaskInput } from "../tasks/types";
@@ -60,6 +61,8 @@ export function CalendarPanel({
     "dayGridWeek",
   );
   const [dayOpen, setDayOpen] = useState(false);
+  const [dropId, setDropId] = useState<string | null>(null);
+  const [dropError, setDropError] = useState("");
   const frame = useRef<HTMLDivElement>(null);
   const [selectedDay, setSelectedDay] = useState(localDay(new Date()));
   const [title, setTitle] = useState("");
@@ -123,6 +126,8 @@ export function CalendarPanel({
     return () => window.removeEventListener("storage", sync);
   }, [storage]);
   const sortedTasks = sortForSchedule(store.tasks);
+  const unplaced = store.tasks.filter((task) => task.planned_date === null);
+  const dropped = unplaced.find((task) => task.id === dropId);
   function closeDay() {
     setDayOpen(false);
     requestAnimationFrame(() => {
@@ -171,7 +176,34 @@ export function CalendarPanel({
     const day = localDay(date);
     setSelectedDay(day);
     setManualStart("");
+    setDropId(null);
+    setDropError("");
     setDayOpen(true);
+  }
+  function commitDrop(task: Task, day: string, time: string | null) {
+    try {
+      store.changeOrThrow((current) => {
+        const latest = current.find((item) => item.id === task.id);
+        if (
+          !latest ||
+          latest.planned_date !== null ||
+          latest.estimated_minutes !== task.estimated_minutes
+        )
+          throw new Error("Задача изменилась. Выберите её в календаре заново.");
+        return placeTask(
+          current,
+          task.id,
+          day,
+          time,
+          loadEvents(storage),
+          readDurations(storage),
+        );
+      });
+      setDropId(null);
+      setDropError("");
+    } catch (error) {
+      setDropError((error as Error).message);
+    }
   }
   const feedback = (choosingTime: boolean) => (
     <>
@@ -224,7 +256,8 @@ export function CalendarPanel({
         </div>
       </header>
       <div className="paper-frame calendar-frame" ref={frame} tabIndex={-1}>
-        <div className="tasks-paper calendar-paper" inert={dayOpen}>
+        {/* Include the outer paper in FullCalendar's auto-scroll during a drag. */}
+        <div className="tasks-paper calendar-paper fc-scroller" inert={dayOpen}>
           <div className="calendar-toolbar">
             <button
               disabled={!store.ready || !eventsReady}
@@ -269,21 +302,8 @@ export function CalendarPanel({
               </button>
             )}
           </div>
-          {store.tasks.some(
-            (task) => task.planned_date === null && task.id !== pendingId,
-          ) && (
-            <div className="unscheduled">
-              <h2>Незапланированные задачи</h2>
-              {store.tasks
-                .filter(
-                  (task) => task.planned_date === null && task.id !== pendingId,
-                )
-                .map((task) => (
-                  <button key={task.id} onClick={() => onOpen(task)}>
-                    {task.title}
-                  </button>
-                ))}
-            </div>
+          {unplaced.length > 0 && (
+            <UnplacedTasks tasks={unplaced} onOpen={onOpen} />
           )}
           <FullCalendar
             ref={calendar}
@@ -328,6 +348,17 @@ export function CalendarPanel({
               );
             }}
             dateClick={(info) => openDay(info.date)}
+            droppable={store.ready && eventsReady && !pending && !dayOpen}
+            dropAccept=".unplaced-task"
+            drop={({ date, draggedEl }) => {
+              const task = unplaced.find(
+                (item) => item.id === draggedEl.dataset.taskId,
+              );
+              if (!task) return;
+              openDay(date);
+              if (task.estimated_minutes) setDropId(task.id);
+              else commitDrop(task, localDay(date), null);
+            }}
             navLinks
             navLinkDayClick={openDay}
             eventClick={({ event }) => {
@@ -376,7 +407,7 @@ export function CalendarPanel({
                 (task) => task.planned_date === selectedDay,
               )}
               events={events.filter((event) => occursOn(event, selectedDay))}
-              canAdd={store.ready && eventsReady && !pending}
+              canAdd={store.ready && eventsReady && !pending && !dropped}
               onAdd={() => setAdding(true)}
               onClose={closeDay}
               onOpen={onOpen}
@@ -384,6 +415,18 @@ export function CalendarPanel({
               onEvent={setEventEditor}
             >
               {feedback(true)}
+              {dropError && <p role="alert">{dropError}</p>}
+              {dropped && (
+                <DropTimeForm
+                  task={dropped}
+                  day={selectedDay}
+                  tasks={store.tasks}
+                  events={events}
+                  settings={readDurations(storage)}
+                  onConfirm={(time) => commitDrop(dropped, selectedDay, time)}
+                  onCancel={closeDay}
+                />
+              )}
               {pending && (
                 <>
                   <form
@@ -464,7 +507,7 @@ export function CalendarPanel({
                   )
                 : next;
             });
-            setPlacement(dayOpen ? null : { id: task.id });
+            setPlacement(null);
             setNotice("");
             return true;
           }}

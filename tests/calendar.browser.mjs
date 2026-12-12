@@ -53,18 +53,31 @@ await page
 await page.locator("[name=hours]").fill("2");
 await page.getByRole("button", { name: "Сохранить", exact: true }).click();
 assert.equal(await page.locator("dialog").count(), 0);
+assert.equal(await page.locator(".placement-banner").count(), 0);
+const unplaced = page.locator(".unplaced-task");
+await unplaced.waitFor();
 await page.getByRole("button", { name: "Месяц", exact: true }).click();
 const day = await page.evaluate(() => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 });
-await page
-  .locator(`.fc-daygrid-day[data-date="${day}"] .fc-daygrid-day-frame`)
-  .click({ position: { x: 15, y: 40 } });
-await page.locator(".fc-timeGridDay-view").waitFor();
-const slot = page.locator('.fc-timegrid-slot-lane[data-time="10:00:00"]');
-await slot.click();
-await page.locator(".placement-banner").waitFor({ state: "detached" });
+const cell = page.locator(`td.fc-daygrid-day[data-date="${day}"]`);
+await unplaced.dragTo(cell);
+const schedule = page.getByRole("dialog", { name: "Расписание дня" });
+const confirm = schedule.getByRole("button", {
+  name: "Разместить",
+  exact: true,
+});
+await schedule.waitFor({ timeout: 5000 });
+assert.equal(await confirm.isDisabled(), true);
+await schedule.getByRole("button", { name: "00:00 – 24:00" }).click();
+assert.equal(await schedule.getByLabel("Время начала").inputValue(), "00:00");
+await schedule.getByRole("button", { name: "Отменить" }).click();
+await schedule.waitFor({ state: "detached" });
+await unplaced.dragTo(cell);
+await schedule.getByLabel("Время начала").fill("10:00");
+await confirm.click();
+await unplaced.waitFor({ state: "detached" });
 let tasks = await page.evaluate(
   () => JSON.parse(localStorage.getItem("account.planner-test.study-planner.tasks.v2")).tasks,
 );
@@ -74,9 +87,7 @@ assert.equal(
     Date.parse(tasks[0].schedule_blocks[0].starts_at),
   150 * 60000,
 );
-const schedule = page.getByRole("dialog", { name: "Расписание дня" });
-await page.locator(".fc-dayGridWeek-view .placed-task").waitFor();
-await page.locator(`th[data-date="${day}"] [data-navlink]`).click();
+assert.equal(tasks[0].planned_date, day);
 await schedule.getByText("10:00 – 12:30", { exact: true }).waitFor();
 const completeInDay = schedule.getByRole("button", {
   name: "Выполнено: Проверка размещения",

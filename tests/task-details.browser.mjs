@@ -205,6 +205,13 @@ try {
     assert(box.x >= frame.x && box.x + box.width <= frame.x + frame.width + 1);
     await card.getByRole("button", { name: "Редактировать" }).click();
     await checkPill("Сохранить", green);
+    await checkPill("Изменить дату выполнения вручную", blue);
+    await checkPill("Помочь подобрать время", blue);
+    const scheduling = page.locator(".reschedule-actions");
+    const left = (await scheduling.boundingBox()).x;
+    for (const action of await scheduling.getByRole("button").all()) {
+      assert.equal((await action.boundingBox()).x, left);
+    }
     await paste(input("title"), "Б".repeat(121));
     assert.equal((await input("title").inputValue()).length, 120);
     await input("title").fill(title);
@@ -268,13 +275,8 @@ try {
         !labels.includes("Срок выполнения"),
     );
     await card.getByRole("button", { name: "Редактировать" }).click();
-    await checkPill("Изменить дату выполнения вручную", blue);
-    await checkPill("Помочь подобрать время", blue);
-    const scheduling = page.locator(".reschedule-actions");
-    const left = (await scheduling.boundingBox()).x;
-    for (const action of await scheduling.getByRole("button").all()) {
-      assert.equal((await action.boundingBox()).x, left);
-    }
+    assert.ok(await page.getByLabel("Разместить вручную").isChecked());
+    assert.equal(await page.locator(".reschedule-actions").count(), 0);
     const red = "rgb(239, 160, 149)";
     await checkPill("Удалить", red);
     await button("Удалить").click();

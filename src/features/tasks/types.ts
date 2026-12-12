@@ -25,6 +25,8 @@ export interface Task {
   completed_at?: string;
   /** Local start when the user gave a time but no duration. */
   planned_start?: string;
+  /** Untimed tasks appended by hand, in drop order within the day. */
+  day_tail_order?: number;
   schedule_blocks: ScheduleBlock[];
 }
 export type TaskInput = Omit<
@@ -36,6 +38,7 @@ export type TaskInput = Omit<
   | "actual_minutes"
   | "schedule_blocks"
   | "planned_start"
+  | "day_tail_order"
 >;
 
 // Archived reference fixture, never loaded into user storage.

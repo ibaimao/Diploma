@@ -98,6 +98,51 @@ export function taskIntervals(task: Task) {
     end: Date.parse(block.ends_at),
   }));
 }
+export type Span = { start: number; end: number };
+
+// Both planning modes pass occupied intervals sorted by start.
+export function freeGaps(start: number, end: number, busy: Span[]) {
+  const gaps: Span[] = [];
+  for (const span of busy) {
+    if (span.start >= end) break;
+    if (span.start > start) gaps.push({ start, end: span.start });
+    start = Math.max(start, span.end);
+  }
+  if (start < end) gaps.push({ start, end });
+  return gaps;
+}
+
+export function manualGaps(
+  task: Task,
+  day: string,
+  tasks: Task[],
+  events: FixedEvent[],
+  settings: Durations = defaults,
+) {
+  if (!task.estimated_minutes) return [];
+  const midnight = new Date(day + "T00:00");
+  const tomorrow = new Date(midnight);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const end = Math.min(+tomorrow, deadlineLimit(task));
+  const busy = tasks
+    .filter((item) => item.id !== task.id)
+    .flatMap(taskIntervals);
+  for (const event of events) {
+    const interval = eventInterval(event, day);
+    if (interval) busy.push(interval);
+  }
+  busy.sort((a, b) => a.start - b.start);
+  const minute = 60_000;
+  const length = calendarMinutes(task.estimated_minutes, settings) * minute;
+  return freeGaps(+midnight, end, busy)
+    .map(({ start, end }) => ({
+      // Start-only appointments reserve a point. Offer the next whole minute.
+      start: Math.ceil(start / minute) * minute,
+      end: Math.floor(end / minute) * minute,
+    }))
+    .filter((gap) => gap.end - gap.start >= length);
+}
+
 export function assertFree(
   start: number,
   end: number,
@@ -178,9 +223,25 @@ export function placeTask(
   ) {
     throw new Error("Нельзя разместить задачу после срока выполнения");
   }
+  const day_tail_order =
+    !time && !task.estimated_minutes && task.planned_date === null
+      ? tasks.reduce(
+          (last, item) =>
+            item.planned_date === day
+              ? Math.max(last, item.day_tail_order ?? 0)
+              : last,
+          0,
+        ) + 1
+      : undefined;
   return tasks.map((item) =>
     item.id === id
-      ? { ...item, planned_date: day, planned_start, schedule_blocks }
+      ? {
+          ...item,
+          planned_date: day,
+          planned_start,
+          schedule_blocks,
+          day_tail_order,
+        }
       : item,
   );
 }

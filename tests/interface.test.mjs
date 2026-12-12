@@ -800,25 +800,122 @@ test("Calendar switches week/month, navigates periods and keeps the selected dat
   await click("Сегодня");
   assert.ok(container.querySelector(".fc-day-today"));
 });
-test("Calendar create closes form and starts placement; cancel keeps task unscheduled after reload", async () => {
+test("Manual creation saves to the unplaced list, with creation settings on subsequent edits", async () => {
   await click("Календарь");
   await add("Календарная задача");
   assert.equal(container.querySelector("dialog"), null);
-  assert.match(
-    container.querySelector(".placement-banner").textContent,
-    /Календарная задача/,
+  assert.equal(container.querySelector(".placement-banner"), null);
+  assert.equal(
+    container.querySelector(".unscheduled h2").textContent,
+    "Неразмещенные задачи",
   );
+  assert.equal(
+    container.querySelector(".unplaced-task").textContent,
+    "Календарная задача",
+  );
+  const id = stored()[0].id;
   assert.equal(stored()[0].planned_date, null);
   assert.deepEqual(stored()[0].schedule_blocks, []);
-  await click("Отменить размещение");
-  assert.equal(container.querySelector(".placement-banner"), null);
   assert.equal(stored().length, 1);
   await remount();
   await click("Календарь");
   await click("Календарная задача");
   await click("Редактировать");
-  await click("Изменить дату выполнения вручную");
-  assert.ok(container.querySelector(".placement-banner"));
+  assert.equal(container.querySelectorAll(".planning-method input").length, 2);
+  assert.equal(container.querySelector(".reschedule-actions"), null);
+  assert.equal(container.querySelector("[name=planned_date]"), null);
+  fill("title", "Новое название");
+  await click("Сохранить");
+  assert.equal(stored().length, 1);
+  assert.equal(stored()[0].id, id);
+  assert.equal(stored()[0].planned_date, null);
+  assert.equal(stored()[0].title, "Новое название");
+  assert.equal(container.querySelector(".placement-banner"), null);
+});
+test("Manual gaps respect spillover, point appointments, repeats, breaks and exact deadlines", () => {
+  const day = "2027-06-07";
+  const task = model.createTask(
+    input({
+      planned_date: null,
+      estimated_minutes: 75,
+      deadline: dates.exactDeadline(day, "14:25"),
+    }),
+  );
+  const previous = model.createTask(input({ estimated_minutes: 75 }));
+  const point = model.createTask(input({ planned_date: day }));
+  const tasks = scheduling.placeTask(
+    [previous, point, task],
+    previous.id,
+    "2027-06-06",
+    "23:35",
+    [],
+  );
+  const busy = scheduling.placeTask(tasks, point.id, day, "07:00", []);
+  const events = [
+    {
+      id: "weekly",
+      date: "2027-05-31",
+      weekly: true,
+      start: "08:25",
+      end: "10:00",
+    },
+    {
+      id: "annual",
+      date: "2026-06-07",
+      yearly: true,
+      start: "11:24",
+      end: "13:00",
+    },
+  ];
+  const clock = (at) => time.localDateTime(new Date(at)).slice(11);
+  const gaps = (settings) =>
+    scheduling
+      .manualGaps(task, day, busy, events, settings)
+      .map(({ start, end }) => [clock(start), clock(end)]);
+  assert.deepEqual(gaps(), [
+    ["01:00", "07:00"],
+    ["13:00", "14:25"],
+  ]);
+  assert.deepEqual(gaps({ work: 60, short: 5, long: 15 }), [
+    ["01:00", "07:00"],
+    ["07:01", "08:25"],
+    ["10:00", "11:24"],
+    ["13:00", "14:25"],
+  ]);
+  assert.deepEqual(scheduling.manualGaps(task, "2027-06-08", [], []), []);
+  assert.deepEqual(
+    scheduling.manualGaps(task, day, busy, [
+      { date: day, start: "01:00", end: "15:00" },
+    ]),
+    [],
+  );
+});
+test("Untimed drops append in order, even after reload, without changing daily priority", () => {
+  const day = today();
+  const existing = model.createTask(input({ priority: "low" }));
+  const first = model.createTask(
+    input({ planned_date: null, priority: "high" }),
+  );
+  const last = model.createTask(
+    input({ planned_date: null, priority: "medium" }),
+  );
+  const next = scheduling.placeTask(
+    [last, first, existing],
+    first.id,
+    day,
+    null,
+    [],
+  );
+  storage
+    .createTaskRepository(window.localStorage)
+    .save(scheduling.placeTask(next, last.id, day, null, []));
+  const ids = (today) =>
+    model.sortForSchedule(stored(), today).map((task) => task.id);
+  assert.deepEqual(ids(), [existing.id, first.id, last.id]);
+  assert.deepEqual(ids(day), [first.id, last.id, existing.id]);
+  const moved = scheduling.placeTask(stored(), last.id, day, "09:15", []);
+  assert.equal(moved[0].day_tail_order, undefined);
+  assert.equal(model.sortForSchedule(moved)[0].id, last.id);
 });
 test("Manual placement preserves estimates, deadline, category and completion; reload and both sections use the same storage", async () => {
   const today = time.localDay(new Date());

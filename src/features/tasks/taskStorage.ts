@@ -34,6 +34,9 @@ function parseTasks(value: unknown): Task[] {
       typeof task.actual_minutes !== "number" ||
       !Number.isFinite(task.actual_minutes) ||
       task.actual_minutes < 0 ||
+      (task.day_tail_order !== undefined &&
+        (!Number.isSafeInteger(task.day_tail_order) ||
+          Number(task.day_tail_order) < 1)) ||
       !Array.isArray(task.schedule_blocks)
     )
       throw new Error("Некорректные данные задач.");

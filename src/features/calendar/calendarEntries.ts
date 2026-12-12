@@ -10,6 +10,8 @@ const colors = {
   sage: "#b4c4a1",
   blue: "#aecbed",
 };
+export const calendarTaskColor = (priority: Task["priority"]) =>
+  colors[priorityColors[priority]];
 
 export function calendarEntries(
   tasks: Task[],
@@ -22,7 +24,7 @@ export function calendarEntries(
     if (!task.planned_date) continue;
     const common = {
       title: task.title,
-      color: colors[priorityColors[task.priority]],
+      color: calendarTaskColor(task.priority),
       textColor: "#354b56",
       classNames: task.completed ? ["calendar-completed"] : [],
       editable: !timeline && task.schedule_blocks.length > 0,

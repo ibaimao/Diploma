@@ -6,12 +6,14 @@ export function StartTime({
   minutes,
   settings,
   onChange,
+  required = false,
 }: {
   day: string;
   start: string;
   minutes: number;
   settings: Durations;
   onChange: (time: string) => void;
+  required?: boolean;
 }) {
   const from = Date.parse(day + "T" + start);
   const end = new Date(from + calendarMinutes(minutes, settings) * 60_000);
@@ -23,6 +25,7 @@ export function StartTime({
       <input
         name="start"
         type="time"
+        required={required}
         step="60"
         value={start}
         onChange={(event) => onChange(event.target.value)}

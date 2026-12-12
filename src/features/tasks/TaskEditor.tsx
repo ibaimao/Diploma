@@ -184,9 +184,11 @@ function TaskEditor({
       const plannedDate =
         mode === "quick"
           ? localDay(new Date())
-          : planning || fixedDay
+          : fixedDay
             ? day
-            : String(fields.get("planned_date"));
+            : planning
+              ? ""
+              : String(fields.get("planned_date"));
       let deadline: TaskDeadline | null = null;
       if (withDeadline) {
         const date =
@@ -570,7 +572,7 @@ function TaskEditor({
                 aria-hidden="true"
               />
             )}
-            {task && onReschedule && (
+            {task && !planning && onReschedule && (
               <fieldset>
                 <legend>Изменить расписание</legend>
                 <div className="editor-actions reschedule-actions">

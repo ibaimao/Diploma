@@ -4,9 +4,11 @@ import { calendarMinutes, defaults, type Durations } from "../timer/pomodoro";
 import {
   deadlineLimit,
   eventInterval,
+  freeGaps,
   occursOn,
   taskIntervals,
   type FixedEvent,
+  type Span,
 } from "./scheduling";
 
 const minute = 60_000;
@@ -24,7 +26,6 @@ export const planningLimits = {
   weights: { urgency: 0.4, importance: 0.35, risk: 0.25 },
 };
 type Limits = typeof planningLimits;
-type Span = { start: number; end: number };
 type Reservation = Span & { duration: number };
 export type Slot = Span & { day: string };
 const importance = { high: 1, medium: 2 / 3, low: 1 / 3, none: 0 };
@@ -39,16 +40,6 @@ function merge(spans: Span[]) {
     else result.push({ ...span });
   }
   return result;
-}
-function freeGaps(start: number, end: number, busy: Span[]) {
-  const gaps: Span[] = [];
-  for (const span of busy) {
-    if (span.start >= end) break;
-    if (span.start > start) gaps.push({ start, end: span.start });
-    start = Math.max(start, span.end);
-  }
-  if (start < end) gaps.push({ start, end });
-  return gaps;
 }
 
 // Pack each reservation as early as possible before a candidate (or as late

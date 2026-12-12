@@ -98,7 +98,7 @@ function agenda(
       rows.push({
         id: task.id,
         title: task.title,
-        time: "Без времени",
+        time: "",
         at: Infinity,
         proposed: false,
       });
@@ -110,7 +110,7 @@ function agenda(
     rows.push({
       id: "event-" + event.id,
       title: event.title,
-      time: eventTimeLabel(event) || "Без времени",
+      time: eventTimeLabel(event),
       at: clock ? Date.parse(slot.day + "T" + clock) : Infinity,
       proposed: false,
     });
@@ -265,8 +265,8 @@ export function PlacementOptions({
                         : undefined
                     }
                   >
-                    <span>{row.title}</span>
-                    <small>{row.time}</small>
+                    <span title={row.title}>{row.title}</span>
+                    {row.time && <small>{row.time}</small>}
                   </li>
                 ))}
               </ul>

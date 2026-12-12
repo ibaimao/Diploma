@@ -123,6 +123,7 @@
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 6px;
   flex: 1;
@@ -133,14 +134,25 @@
   background: #e9eff5;
   border-radius: 13px;
   padding: 7px 9px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 6px;
+  line-height: 1.25rem;
+}
+.option-body li span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
   overflow-wrap: anywhere;
 }
+.option-body li span:only-child {
+  grid-column: 1 / -1;
+}
 .option-body small {
+  line-height: inherit;
   white-space: nowrap;
 }
 .option-body .proposed {
@@ -200,6 +212,16 @@
   box-shadow: 0 0 0 2px #fff8df;
 }
 
+@media (min-width: 601px) and (max-width: 740px) {
+  .option-body {
+    padding: 8px;
+  }
+  .option-body li {
+    padding: 6px;
+    column-gap: 4px;
+    font-size: 0.9rem;
+  }
+}
 @media (max-width: 600px) {
   .option-cards {
     flex-direction: column;

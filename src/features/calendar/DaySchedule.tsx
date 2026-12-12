@@ -52,12 +52,14 @@ export function DaySchedule(props: Props) {
           year: "numeric",
         })}
       </p>
-      <div className="calendar-toolbar">
-        <button disabled={!props.canAdd} onClick={props.onAdd}>
-          <Plus />
-          Добавить задачу
-        </button>
-      </div>
+      {props.canAdd && (
+        <div className="calendar-toolbar">
+          <button onClick={props.onAdd}>
+            <Plus />
+            Добавить задачу
+          </button>
+        </div>
+      )}
       {props.children}
       <ul className="task-list" aria-label="Задачи выбранного дня">
         {props.tasks.map((task) => (

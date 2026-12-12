@@ -157,6 +157,7 @@ export function App({ account }: { account?: ReactNode }) {
             (selection?.edit ? (
               <AdvancedTaskEditor
                 task={task}
+                planning={task.planned_date === null}
                 day={localDay(new Date())}
                 onPlace={confirmSlot}
                 onSave={(input, _mode, start) => save(input, start)}

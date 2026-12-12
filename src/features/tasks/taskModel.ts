@@ -100,6 +100,7 @@ export function editTask(
     task.id === id ? { ...task, ...clean } : task,
   );
   const task = next.find((task) => task.id === id)!;
+  if (previous.planned_date !== task.planned_date) delete task.day_tail_order;
   if (
     task.planned_date &&
     task.deadline &&
@@ -198,6 +199,10 @@ export function sortForSchedule(tasks: Task[], today?: string) {
     const first = start(a),
       second = start(b);
     if (first !== second) return first - second;
+    if (!today && first === Infinity) {
+      const order = (a.day_tail_order ?? 0) - (b.day_tail_order ?? 0);
+      if (order) return order;
+    }
     return priorityOrder[a.priority] - priorityOrder[b.priority];
   });
 }
