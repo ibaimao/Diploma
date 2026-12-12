@@ -1,29 +1,69 @@
-import { useEffect, useRef, useState } from "react";
-import { CalendarDays, RotateCcw, X } from "lucide-react";
-import type { Task } from "../tasks/types";
-import { localDay } from "../../shared/time";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  RotateCcw,
+  X,
+} from "lucide-react";
+import type { Task } from "../tasks/types";
+import { createTaskRepository } from "../tasks/taskStorage";
+import { readDurations } from "../timer/pomodoro";
+import { usePlannerStorage } from "../../shared/plannerStorage";
+import { localDay, useLocalNow } from "../../shared/time";
+import {
+  loadEvents,
   occursOn,
+  suggestSlot,
   eventTimeLabel,
   taskIntervals,
   type FixedEvent,
 } from "./scheduling";
-import { slotClock, type Slot } from "./smartPlanning";
+import {
+  isSlotAvailable,
+  slotClock,
+  slotPage,
+  type Slot,
+} from "./smartPlanning";
 import "./placement.css";
 
-export function slotPages(slots: Iterator<Slot>) {
-  let next = slots.next();
-  return () => {
-    const cards: Slot[] = [];
-    while (!next.done && cards.length < 3) {
-      cards.push(next.value);
-      next = slots.next();
-    }
-    return { cards, last: !!next.done };
+type PlannerStorage = ReturnType<typeof usePlannerStorage>;
+
+function readSchedule(storage: PlannerStorage) {
+  return {
+    tasks: createTaskRepository(storage).load(),
+    events: loadEvents(storage),
+    settings: readDurations(storage),
+    checkedAt: new Date(),
   };
 }
 
-function agenda(slot: Slot, draft: Task, tasks: Task[], events: FixedEvent[]) {
+export function findOptions(
+  storage: PlannerStorage,
+  task: Task,
+  day: string | null,
+  history: Slot[][] = [],
+) {
+  const schedule = readSchedule(storage);
+  const slots = suggestSlot(
+    task,
+    day,
+    schedule.tasks,
+    schedule.events,
+    schedule.checkedAt,
+    schedule.settings,
+  );
+  return { task, day, schedule, ...slotPage(slots, history) };
+}
+
+function agenda(
+  slot: Slot,
+  draft: Task,
+  tasks: Task[],
+  events: FixedEvent[],
+  now: Date,
+) {
+  const today = slot.day === localDay(now);
   const midnight = new Date(slot.day + "T00:00");
   const tomorrow = new Date(midnight);
   tomorrow.setDate(tomorrow.getDate() + 1);
@@ -42,6 +82,7 @@ function agenda(slot: Slot, draft: Task, tasks: Task[], events: FixedEvent[]) {
     for (const span of spans.filter(
       (span) => span.end > +midnight && span.start < +tomorrow,
     )) {
+      if (today && !task.planned_start && span.end <= +now) continue;
       const time =
         task.planned_start ??
         slotClock(span.start) + " – " + slotClock(span.end);
@@ -63,6 +104,8 @@ function agenda(slot: Slot, draft: Task, tasks: Task[], events: FixedEvent[]) {
       });
   }
   for (const event of events.filter((event) => occursOn(event, slot.day))) {
+    if (today && event.end && Date.parse(slot.day + "T" + event.end) <= +now)
+      continue;
     const clock = event.start || event.end;
     rows.push({
       id: "event-" + event.id,
@@ -75,13 +118,7 @@ function agenda(slot: Slot, draft: Task, tasks: Task[], events: FixedEvent[]) {
   return rows.sort((a, b) => a.at - b.at);
 }
 
-export interface Options {
-  task: Task;
-  tasks: Task[];
-  events: FixedEvent[];
-  page: ReturnType<ReturnType<typeof slotPages>>;
-  next: ReturnType<typeof slotPages>;
-}
+export type Options = ReturnType<typeof findOptions>;
 
 export function PlacementOptions({
   options,
@@ -93,20 +130,96 @@ export function PlacementOptions({
   onPlace: (task: Task, slot: Slot) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [page, setPage] = useState(options.page);
+  const storage = usePlannerStorage();
+  const [schedule, setSchedule] = useState(options.schedule);
+  const [history, setHistory] = useState([options.cards]);
+  const [index, setIndex] = useState(0);
+  const [last, setLast] = useState(options.last);
   const [error, setError] = useState("");
+  const clock = useLocalNow();
+  const now = clock < schedule.checkedAt ? schedule.checkedAt : clock;
+  const page = history[index];
+  // Keep the original date order even if a card expires on a saved page.
+  const dates = [...new Set(page.map((slot) => slot.day))].sort();
+  const cards = page.filter((slot) =>
+    isSlotAvailable(
+      slot,
+      options.task,
+      schedule.tasks,
+      schedule.events,
+      now,
+      schedule.settings,
+    ),
+  );
+
+  const refresh = useCallback(() => {
+    try {
+      setSchedule(readSchedule(storage));
+    } catch (cause) {
+      setError((cause as Error).message);
+    }
+  }, [storage]);
+
   useEffect(() => {
     dialog.current?.showModal();
-  }, []);
+    window.addEventListener("storage", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [refresh]);
+
+  function navigate(target: number) {
+    try {
+      setError("");
+      if (target < history.length) {
+        setSchedule(readSchedule(storage));
+        setIndex(target);
+      } else {
+        const next = findOptions(storage, options.task, options.day, history);
+        setSchedule(next.schedule);
+        setLast(next.last);
+        if (!next.cards.length) return;
+        setHistory([...history, next.cards]);
+        setIndex(history.length);
+      }
+      if (dialog.current) dialog.current.scrollTop = 0;
+    } catch (cause) {
+      setError((cause as Error).message);
+    }
+  }
+
   return (
     <dialog
       ref={dialog}
       className="placement-options"
-      data-count={page.cards.length}
+      data-count={cards.length}
       aria-labelledby="options-title"
       onCancel={onClose}
     >
       <header>
+        <div className="options-history">
+          {index > 0 && (
+            <button
+              type="button"
+              aria-label="Предыдущие варианты"
+              onClick={() => navigate(index - 1)}
+            >
+              <ArrowLeft aria-hidden="true" />
+            </button>
+          )}
+          {index < history.length - 1 && (
+            <button
+              className="options-forward"
+              type="button"
+              aria-label="Следующие варианты"
+              onClick={() => navigate(index + 1)}
+            >
+              <ArrowRight aria-hidden="true" />
+            </button>
+          )}
+        </div>
         <h2 id="options-title">Варианты размещения</h2>
         <button
           className="options-close"
@@ -117,35 +230,45 @@ export function PlacementOptions({
         </button>
       </header>
       <div className="option-cards">
-        {page.cards.map((slot) => (
-          <article key={slot.start} className="option-card" data-day={slot.day}>
+        {cards.map((slot) => (
+          <article
+            key={slot.start}
+            className="option-card"
+            data-day={slot.day}
+            data-date-rank={dates.indexOf(slot.day)}
+          >
             <h3>
               <CalendarDays aria-hidden="true" />
               {new Date(slot.day + "T12:00").toLocaleDateString("ru-RU", {
                 weekday: "short",
                 day: "numeric",
                 month: "long",
-                ...(slot.day.slice(0, 4) !==
-                  localDay(new Date()).slice(0, 4) && { year: "numeric" }),
+                ...(slot.day.slice(0, 4) !== localDay(now).slice(0, 4) && {
+                  year: "numeric",
+                }),
               })}
             </h3>
             <div className="option-body">
               <ul>
-                {agenda(slot, options.task, options.tasks, options.events).map(
-                  (row) => (
-                    <li
-                      key={row.id}
-                      className={
-                        row.proposed
-                          ? "proposed priority-" + options.task.priority
-                          : undefined
-                      }
-                    >
-                      <span>{row.title}</span>
-                      <small>{row.time}</small>
-                    </li>
-                  ),
-                )}
+                {agenda(
+                  slot,
+                  options.task,
+                  schedule.tasks,
+                  schedule.events,
+                  now,
+                ).map((row) => (
+                  <li
+                    key={row.id}
+                    className={
+                      row.proposed
+                        ? "proposed priority-" + options.task.priority
+                        : undefined
+                    }
+                  >
+                    <span>{row.title}</span>
+                    <small>{row.time}</small>
+                  </li>
+                ))}
               </ul>
               <button
                 className="option-place"
@@ -153,6 +276,7 @@ export function PlacementOptions({
                   try {
                     onPlace(options.task, slot);
                   } catch (cause) {
+                    refresh();
                     setError((cause as Error).message);
                   }
                 }}
@@ -163,19 +287,20 @@ export function PlacementOptions({
           </article>
         ))}
       </div>
+      {!cards.length && (
+        <p role="status" className="options-empty">
+          Эти варианты больше недоступны
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <footer>
-        <button
-          disabled={page.last}
-          onClick={() => {
-            setPage(options.next());
-            setError("");
-          }}
-        >
+        <button disabled={last} onClick={() => navigate(history.length)}>
           <RotateCcw size={18} aria-hidden="true" />
           Подобрать другое время
         </button>
-        {page.last && <p role="status">Это все подходящие варианты</p>}
+        {last && cards.length > 0 && index === history.length - 1 && (
+          <p role="status">Это все подходящие варианты</p>
+        )}
       </footer>
     </dialog>
   );

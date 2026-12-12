@@ -211,6 +211,78 @@ export function isSlotAvailable(
   );
 }
 
+const minimumSpacing = 30 * minute;
+const preferredSpacing = 60 * minute;
+
+type Candidate = {
+  slot: Slot;
+  range: Span;
+  period: "morning" | "afternoon" | "evening";
+  localTime: number;
+};
+
+function sampleDay({ day, duration, ranges }: ReturnType<typeof feasibleDay>) {
+  const choices: Candidate[] = [];
+  let earliest = -Infinity;
+  for (const range of ranges) {
+    let start = Math.max(range.start, earliest);
+    while (start <= range.end) {
+      const date = new Date(start);
+      const hour = date.getHours();
+      choices.push({
+        slot: { day, start, end: start + duration },
+        range,
+        period: hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening",
+        localTime: (hour * 60 + date.getMinutes()) * minute,
+      });
+      earliest = start + minimumSpacing;
+      start +=
+        start + preferredSpacing <= range.end
+          ? preferredSpacing
+          : minimumSpacing;
+    }
+  }
+  return choices;
+}
+
+// Give the least flexible days first choice of a time of day. Within a day,
+// prefer another free gap and avoid repeating the previous page's hours.
+function choosePage(days: Candidate[][], previous: Candidate[]) {
+  const selected: Candidate[] = [];
+  const periods = new Set<Candidate["period"]>();
+  const ranges = new Set<Span>();
+  const flexibility = (choices: Candidate[]) =>
+    new Set(choices.map((c) => c.period)).size;
+  const order = [...days].sort((a, b) => flexibility(a) - flexibility(b));
+  const similarTime = (page: Candidate[], candidate: Candidate) =>
+    page.some(
+      (other) =>
+        Math.abs(other.localTime - candidate.localTime) < minimumSpacing,
+    );
+  // Compare in order: period, free gap, clock time on this and the previous page.
+  const penalty = (candidate: Candidate) =>
+    Number(periods.has(candidate.period)) * 8 +
+    Number(ranges.has(candidate.range)) * 4 +
+    Number(similarTime(selected, candidate)) * 2 +
+    Number(similarTime(previous, candidate));
+
+  while (selected.length < 3) {
+    // Take one per day first. For a shorter horizon the remaining choices
+    // compete across days, so a morning-only day cannot crowd out an evening.
+    const choices = order.shift() ?? days.flat();
+    if (!choices.length) break;
+    const choice = choices.reduce((best, candidate) =>
+      penalty(candidate) < penalty(best) ? candidate : best,
+    );
+    const pool = days.find((day) => day.includes(choice))!;
+    pool.splice(pool.indexOf(choice), 1);
+    selected.push(choice);
+    periods.add(choice.period);
+    ranges.add(choice.range);
+  }
+  return selected;
+}
+
 export function* suggestSlot(
   task: Task,
   day: string | null,
@@ -266,43 +338,45 @@ export function* suggestSlot(
         yield feasibleDay(task, date, tasks, events, now, settings, limits);
   }
   const ranked = rankedDays();
-  const days: ReturnType<typeof feasibleDay>[] = [];
-  while (days.length < 3) {
-    const next = ranked.next();
-    if (next.done) break;
-    days.push(next.value);
-  }
-  const first: Slot[] = [];
-  const take = (day: string, start: number, duration: number) => {
-    if (first.length < 3 && !first.some((slot) => slot.start === start))
-      first.push({ day, start, end: start + duration });
-  };
-  for (const d of days.slice(0, 3)) take(d.day, d.ranges[0].start, d.duration);
-  for (const d of days) {
-    if (first.length === 3) break;
-    for (const r of d.ranges) take(d.day, r.start, d.duration);
-  }
-  for (const d of days) {
-    if (first.length === 3) break;
-    for (const r of d.ranges) {
-      for (
-        let start = r.start;
-        start <= r.end && first.length < 3;
-        start += d.duration
-      )
-        take(d.day, start, d.duration);
+  const remaining: Candidate[][] = [];
+  let previous: Candidate[] = [];
+  // Visit distinct days before cycling back to other times on the same dates.
+  while (true) {
+    const days: Candidate[][] = [];
+    while (days.length < 3) {
+      const next = ranked.next();
+      if (next.done) break;
+      days.push(sampleDay(next.value));
     }
+    days.push(...remaining.splice(0, 3 - days.length));
+    if (!days.length) return;
+    const priority = days.map((choices) => choices[0].slot.day);
+    const page = choosePage(days, previous);
+    previous = page;
+    remaining.push(...days.filter((choices) => choices.length));
+    // Preserve the load ranking even when a constrained day picked first.
+    page.sort(
+      (a, b) => priority.indexOf(a.slot.day) - priority.indexOf(b.slot.day),
+    );
+    for (const choice of page) yield choice.slot;
   }
-  yield* first;
-  function* remainingDays() {
-    yield* days;
-    yield* ranked;
+}
+
+export function slotPage(slots: Iterable<Slot>, history: Slot[][] = []) {
+  const seen = history.flat();
+  const cards: Slot[] = [];
+  for (const slot of slots) {
+    // A live search may start a few minutes later than the original search.
+    if (
+      seen.some(
+        (previous) => Math.abs(previous.start - slot.start) < minimumSpacing,
+      )
+    )
+      continue;
+    if (cards.length === 3) return { cards, last: false };
+    cards.push(slot);
   }
-  for (const d of remainingDays())
-    for (const r of d.ranges)
-      for (let start = r.start; start <= r.end; start += minute)
-        if (!first.some((slot) => slot.start === start))
-          yield { day: d.day, start, end: start + d.duration };
+  return { cards, last: true };
 }
 
 // For a batch, score tasks first, then reserve each selected interval before

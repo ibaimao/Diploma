@@ -15,11 +15,9 @@ import { exactDeadline } from "./taskDates";
 import { localDay, localDateTime } from "../../shared/time";
 
 import { usePlannerStorage } from "../../shared/plannerStorage";
-import { loadEvents, suggestSlot } from "../calendar/scheduling";
-import { createTaskRepository } from "./taskStorage";
 import {
   PlacementOptions,
-  slotPages,
+  findOptions,
   type Options,
 } from "../calendar/PlacementOptions";
 import {
@@ -223,13 +221,8 @@ function TaskEditor({
       );
       if (method === "assisted" && onPlace) {
         const draft = task ? { ...task, ...input } : createTask(input);
-        const tasks = createTaskRepository(storage).load();
-        const events = loadEvents(storage);
         const onlyDay = fixedDay ? plannedDate : null;
-        const next = slotPages(
-          suggestSlot(draft, onlyDay, tasks, events, new Date(), settings),
-        );
-        const page = next();
+        const page = findOptions(storage, draft, onlyDay);
         if (!page.cards.length) {
           const horizon =
             !onlyDay && !draft.deadline
@@ -240,7 +233,7 @@ function TaskEditor({
           );
         }
         setError("");
-        setOptions({ task: draft, tasks, events, page, next });
+        setOptions(page);
         return;
       }
       if (start && !input.planned_date && !planning)

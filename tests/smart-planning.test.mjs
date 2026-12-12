@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createServer } from "vite";
 
-let server, plan, scheduling, pages, calendarMinutes;
+let server, plan, scheduling, calendarMinutes;
 before(async () => {
   server = await createServer({
     server: { middlewareMode: true, hmr: false, watch: null },
@@ -11,9 +11,6 @@ before(async () => {
   scheduling = await server.ssrLoadModule(
     "/src/features/calendar/scheduling.ts",
   );
-  ({ slotPages: pages } = await server.ssrLoadModule(
-    "/src/features/calendar/PlacementOptions.tsx",
-  ));
   ({ calendarMinutes } = await server.ssrLoadModule(
     "/src/features/timer/pomodoro.ts",
   ));
@@ -51,23 +48,110 @@ const candidates = (draft, events = [], date = day) => [
   ...plan.suggestSlot(draft, date, [], events, now),
 ];
 
-test("Pages exhaust exactly 0, 1, 2, 3, 4, 5 or 9 valid minute starts without repetition", () => {
-  for (const n of [0, 1, 2, 3, 4, 5, 9]) {
-    const draft = { ...task, deadline: due("08:" + (24 + n)) };
-    const next = pages(plan.suggestSlot(draft, day, [], [], now));
-    const seen = [];
-    let page;
-    do {
-      page = next();
-      assert.equal(page.cards.length, Math.min(3, n - seen.length));
-      seen.push(...page.cards.map((slot) => slot.start));
-    } while (!page.last);
+test("Near-identical starts collapse to the earliest feasible option even at a tight deadline", () => {
+  for (const [deadline, clocks] of [
+    ["08:24", []],
+    ["08:25", ["08:00"]],
+    ["08:26", ["08:00"]],
+    ["08:54", ["08:00"]],
+    ["08:55", ["08:00", "08:30"]],
+    ["09:25", ["08:00", "09:00"]],
+  ]) {
+    const slots = candidates({ ...task, deadline: due(deadline) });
     assert.deepEqual(
-      seen,
-      Array.from({ length: n }, (_, i) => at("08:00") + i * 60000),
+      slots.map((slot) => plan.slotClock(slot.start)),
+      clocks,
     );
   }
+  const [justFits] = candidates({ ...task, deadline: due("10:42") }, [
+    event("08:30", "10:17"),
+  ]).filter((slot) => slot.start >= at("10:17"));
+  assert.equal(justFits.start, at("10:17"));
 });
+
+test("Every new page spreads times over the day without repeating or clustering starts", () => {
+  const history = [];
+  const bookings = [];
+  let page;
+  do {
+    page = plan.slotPage(plan.suggestSlot(task, day, [], [], now), history);
+    if (!page.last) assert.equal(page.cards.length, 3);
+    assert(page.cards.length > 0);
+    if (history.length < 3) {
+      const hours = page.cards.map((slot) => new Date(slot.start).getHours());
+      assert(hours.some((hour) => hour < 12));
+      assert(hours.some((hour) => hour >= 12 && hour < 17));
+      assert(hours.some((hour) => hour >= 17));
+    }
+    history.push(page.cards);
+    bookings.push(...page.cards.map((slot) => slot.start));
+    assert(history.length < 15);
+  } while (!page.last);
+  bookings.sort((a, b) => a - b);
+  assert(bookings.length > 9);
+  assert(
+    bookings.every((start, i) => !i || start - bookings[i - 1] >= 30 * 60000),
+  );
+  assert.deepEqual(plan.slotPage(candidates(task), history), {
+    cards: [],
+    last: true,
+  });
+});
+
+test("A new search moves to other gaps, respects the clock and skips near matches to viewed cards", () => {
+  const events = [event("09:50", "10:05"), event("10:55", "11:05")];
+  const morning = candidates({ ...task, deadline: due("12:00") }, events);
+  assert.deepEqual(
+    morning.slice(0, 3).map((slot) => plan.slotClock(slot.start)),
+    ["08:00", "10:05", "11:05"],
+  );
+  const first = candidates(task).slice(0, 3);
+  const later = new Date(day + "T08:08:14");
+  const page = plan.slotPage(plan.suggestSlot(task, day, [], [], later), [
+    first,
+  ]);
+  assert.equal(page.cards.length, 3);
+  assert(
+    page.cards.every(
+      (s) =>
+        s.start >= +later &&
+        first.every((old) => Math.abs(old.start - s.start) >= 30 * 60000),
+    ),
+  );
+});
+
+test("The first two pages prefer different dates and different parts of the day", () => {
+  const all = candidates(task, [], null);
+  const first = all.slice(0, 3);
+  const second = all.slice(3, 6);
+  assert.equal(new Set([...first, ...second].map((s) => s.day)).size, 6);
+  const hours = [...first, ...second].map((s) => new Date(s.start).getHours());
+  assert.equal(new Set(hours).size, 6);
+  for (const page of [first, second]) {
+    const periods = page
+      .map(({ start }) => new Date(start).getHours())
+      .map((hour) => (hour < 12 ? 0 : hour < 17 ? 1 : 2));
+    assert.deepEqual(periods.sort(), [0, 1, 2]);
+  }
+});
+
+test("A morning-only deadline on day two still leaves an afternoon and evening choice on day one", () => {
+  const deadline = {
+    kind: "datetime",
+    at: new Date("2027-06-08T10:00").toISOString(),
+  };
+  const first = candidates({ ...task, deadline }, [], null).slice(0, 3);
+  assert.equal(new Set(first.map((slot) => slot.day)).size, 2);
+  assert(first.some((slot) => new Date(slot.start).getHours() >= 17));
+  assert(
+    first.some(
+      (slot) =>
+        new Date(slot.start).getHours() >= 12 &&
+        new Date(slot.start).getHours() < 17,
+    ),
+  );
+});
+
 test("A proposal uses the actual timer settings, including long breaks but no trailing break", () => {
   assert.equal(calendarMinutes(75), 85);
   assert.equal(calendarMinutes(101), 131);

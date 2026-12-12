@@ -98,10 +98,78 @@ try {
             node.querySelector("li.proposed small").textContent,
         ),
       );
-    const initial = await keys();
-    assert.equal(new Set(initial.map((x) => x.slice(0, 10))).size, 3);
-    await btn("Подобрать другое время", options).click();
-    assert.equal(new Set([...initial, ...(await keys())]).size, 6);
+    const previous = btn("Предыдущие варианты", options);
+    const forward = btn("Следующие варианты", options);
+    const other = btn("Подобрать другое время", options);
+    const colors = () =>
+      cards.evaluateAll((nodes) =>
+        nodes.map((el) => getComputedStyle(el).backgroundColor),
+      );
+    const green = "rgb(225, 237, 223)";
+    const blue = "rgb(215, 233, 250)";
+    const pink = "rgb(249, 223, 223)";
+    const snapshot = async () => ({
+      slots: await keys(),
+      colors: await colors(),
+    });
+    const initial = await snapshot();
+    assert.equal(new Set(initial.slots.map((x) => x.slice(0, 10))).size, 3);
+    assert.deepEqual(initial.colors, [green, blue, pink]);
+    assert.equal(await previous.count(), 0);
+    assert.equal(await forward.count(), 0);
+    await other.click();
+    const second = await snapshot();
+    assert.equal(new Set([...initial.slots, ...second.slots]).size, 6);
+    assert.equal(await forward.count(), 0);
+    await other.click();
+    const third = await snapshot();
+    await previous.click();
+    assert.deepEqual(await snapshot(), second);
+    const backBox = await previous.boundingBox();
+    const nextBox = await forward.boundingBox();
+    const closeBox = await btn(
+      "Закрыть варианты размещения",
+      options,
+    ).boundingBox();
+    assert.equal(backBox.y, closeBox.y);
+    assert.equal(backBox.width, backBox.height);
+    assert.equal(backBox.width, closeBox.width);
+    assert.equal(backBox.height, closeBox.height);
+    assert(Math.abs(backBox.x - (width - closeBox.x - closeBox.width)) < 1);
+    assert(
+      nextBox.x > backBox.x + backBox.width &&
+        nextBox.x + nextBox.width < closeBox.x,
+    );
+    await page.screenshot({ path: `work/placement-history-${width}.png` });
+    await forward.click();
+    assert.deepEqual(await snapshot(), third);
+    await previous.click();
+    await previous.click();
+    assert.deepEqual(await snapshot(), initial);
+    assert.equal(await previous.count(), 0);
+    await forward.click();
+    assert.deepEqual(await snapshot(), second);
+    // The first proposal was taken while a different page was open.
+    await page.evaluate(
+      ({ key, first }) => {
+        const data = JSON.parse(localStorage.getItem(key));
+        data.events.push({
+          id: "new",
+          title: "Консультация",
+          weekly: false,
+          date: first.slice(0, 10),
+          start: first.slice(11, 16),
+          end: first.slice(-5),
+        });
+        localStorage.setItem(key, JSON.stringify(data));
+      },
+      { key: eventsKey, first: initial.slots[0] },
+    );
+    await previous.click();
+    assert.deepEqual(await keys(), initial.slots.slice(1));
+    assert.deepEqual(await colors(), initial.colors.slice(1));
+    await forward.click();
+    assert.deepEqual(await snapshot(), second);
     assert.equal(
       await options.evaluate(
         (el) =>
@@ -113,6 +181,19 @@ try {
     assert.equal((await saved()).length, 1);
     await btn("Закрыть варианты размещения", options).click();
     assert.equal(await editor.locator("[name=minutes]").inputValue(), "15");
+    await editor
+      .getByRole("switch", { name: "Добавить срок выполнения" })
+      .check();
+    await editor.locator("[name=deadline_date]").fill("2027-06-09");
+    await btn("Сохранить", editor).click();
+    await options.waitFor();
+    assert.equal(await previous.count(), 0);
+    assert.equal(await forward.count(), 0);
+    // Both earlier days have commitments. The lightest day is ranked first.
+    const rankedDates = (await keys()).map((key) => key.slice(0, 10));
+    assert.deepEqual(rankedDates, ["2027-06-09", "2027-06-07", "2027-06-08"]);
+    assert.deepEqual(await colors(), [pink, green, blue]);
+    await btn("Закрыть варианты размещения", options).click();
     await btn("Закрыть форму", editor).click();
     await btn("Месяц").click();
     const openDay = async () =>
@@ -151,10 +232,17 @@ try {
     await editor.locator("[name=deadline_time]").fill("08:26");
     await btn("Сохранить", editor).click();
     await options.waitFor();
+    assert.equal(await cards.count(), 1);
+    await btn("Закрыть варианты размещения", options).click();
+    await editor.locator("[name=deadline_time]").fill("08:55");
+    await btn("Сохранить", editor).click();
+    await options.waitFor();
     assert.equal(await cards.count(), 2);
+    assert.deepEqual(await colors(), [green, green]);
+    assert.equal(await cards.locator(".proposed.priority-medium").count(), 2);
     assert.deepEqual(await keys(), [
       selected + " 08:00 – 08:25",
-      selected + " 08:01 – 08:26",
+      selected + " 08:30 – 08:55",
     ]);
     assert.deepEqual(await cards.first().locator("li span").allTextContents(), [
       "Подготовить макет",
@@ -184,6 +272,7 @@ try {
       .filter({ hasText: "больше недоступно" })
       .waitFor();
     assert.equal((await saved()).length, 1);
+    assert.deepEqual(await keys(), [selected + " 08:30 – 08:55"]);
     await btn("Разместить", cards.last()).click();
     await page
       .locator(".fc-dayGridWeek-view .placed-task")
@@ -194,7 +283,7 @@ try {
     assert.equal(task.planned_date, selected);
     assert.equal(
       task.schedule_blocks[0].starts_at,
-      selected + "T08:01:00.000Z",
+      selected + "T08:30:00.000Z",
     );
     await page.locator(`th[data-date="${selected}"] [data-navlink]`).click();
     await btn("Добавить задачу", schedule).click();
@@ -224,9 +313,150 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
   }
+  await checkLocalTime(browser);
   console.log(
-    "Chromium: ranked options, saved drafts, one/two/no slots, stale confirmation, start-only and chosen week at 1338/320 px: PASS",
+    "Chromium: placement history, local time, colors, distinct suggestions, stale confirmation and chosen week at 1338/320 px: PASS",
   );
 } finally {
   await browser.close();
+}
+
+// The local day is already Monday while UTC is still Sunday.
+async function checkLocalTime(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 1300, height: 800 },
+    timezoneId: "Asia/Tokyo",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  await page.clock.install({ time: new Date("2027-06-07T07:50:00+09:00") });
+  await usePlannerFixture(page);
+  await page.goto(process.env.APP_URL ?? "http://localhost:5173");
+  await page.evaluate(() => {
+    const day = "2027-06-07";
+    const task = (title, start, end) => ({
+      id: title,
+      title,
+      planned_date: day,
+      deadline: null,
+      estimated_minutes: null,
+      actual_minutes: 0,
+      category: "",
+      priority: "none",
+      completed: false,
+      schedule_blocks: start
+        ? [
+            {
+              id: title + "-block",
+              starts_at: day + "T" + start + ":00+09:00",
+              ends_at: day + "T" + end + ":00+09:00",
+            },
+          ]
+        : [],
+    });
+    const event = (title, start, end) => ({
+      id: title,
+      title,
+      date: day,
+      start,
+      end,
+      weekly: false,
+    });
+    localStorage.setItem(
+      "account.planner-test.study-planner.tasks.v2",
+      JSON.stringify({
+        version: 2,
+        tasks: [
+          task("Законченная встреча", "06:00", "06:30"),
+          task("Текущее задание", "07:55", "08:00"),
+          task("Дело без времени"),
+          { ...task("Только начало"), planned_start: "07:40" },
+          task("Будущее задание", "10:15", "10:40"),
+        ],
+      }),
+    );
+    localStorage.setItem(
+      "account.planner-test.study-planner.events.v1",
+      JSON.stringify({
+        version: 1,
+        events: [
+          {
+            ...event("Уже прошедшее занятие", "06:35", "07:00"),
+            date: "2027-05-31",
+            weekly: true,
+          },
+          event("Только окончание", "", "07:30"),
+          event("Напоминание", "", ""),
+          {
+            ...event("Идёт сейчас", "07:40", "07:55"),
+            date: "2026-06-07",
+            yearly: true,
+          },
+          event("Дневная пара", "11:00", "11:40"),
+        ],
+      }),
+    );
+  });
+  await page.reload();
+  const button = (name, root = page) =>
+    root.getByRole("button", { name, exact: true });
+  await button("Добавить задачу").click();
+  const editor = page.locator("dialog.task-dialog");
+  await editor.locator("[name=title]").fill("Проверка часов");
+  await editor
+    .getByRole("switch", { name: "Добавить время выполнения" })
+    .check();
+  await editor.locator("[name=minutes]").fill("25");
+  await editor.getByRole("switch", { name: "Подобрать время" }).check();
+  const options = page.getByRole("dialog", { name: "Варианты размещения" });
+  await options.waitFor();
+  const cards = options.locator(".option-card");
+  const titles = () => cards.first().locator("li span").allTextContents();
+  const times = () => cards.locator("li.proposed small").allTextContents();
+  const current = await titles();
+  assert.equal(await cards.first().getAttribute("data-day"), "2027-06-07");
+  assert(!current.includes("Законченная встреча"));
+  assert(!current.includes("Уже прошедшее занятие"));
+  assert(!current.includes("Только окончание"));
+  for (const title of [
+    "Текущее задание",
+    "Только начало",
+    "Дело без времени",
+    "Идёт сейчас",
+    "Будущее задание",
+    "Напоминание",
+    "Дневная пара",
+  ]) {
+    assert(current.includes(title), title);
+  }
+  const first = await times();
+  assert.equal(first[0], "08:00 – 08:25");
+  await page.clock.fastForward(6 * 60000);
+  await options.getByText("Идёт сейчас").first().waitFor({ state: "detached" });
+  assert((await titles()).includes("Текущее задание"));
+  await button("Подобрать другое время", options).click();
+  const second = await times();
+  await page.clock.fastForward(5 * 60000);
+  await button("Предыдущие варианты", options).click();
+  assert.deepEqual(await times(), first.slice(1));
+  assert(!(await titles()).includes("Текущее задание"));
+  await button("Следующие варианты", options).click();
+  assert.deepEqual(await times(), second);
+  await page.clock.fastForward(70 * 60000);
+  assert((await times()).every((time) => time.slice(0, 5) >= "09:11"));
+  await button("Подобрать другое время", options).click();
+  assert(
+    (await times()).every(
+      (time) =>
+        time.slice(0, 5) >= "09:11" &&
+        !first.includes(time) &&
+        !second.includes(time),
+    ),
+  );
+  await page.clock.fastForward(15 * 60 * 60000);
+  await options.getByText("Эти варианты больше недоступны").waitFor();
+  assert.equal(await cards.count(), 0);
+  await button("Предыдущие варианты", options).click();
+  assert.equal(await cards.count(), 0);
+  await context.close();
 }
