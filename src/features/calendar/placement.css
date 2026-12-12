@@ -152,7 +152,9 @@
   grid-column: 1 / -1;
 }
 .option-body small {
-  font: normal 400 0.85rem / 1.25rem "Comic Sans MS", cursive;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

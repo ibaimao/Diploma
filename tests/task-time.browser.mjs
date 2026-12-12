@@ -67,9 +67,9 @@ try {
   const getTask = (id) =>
     page.evaluate(
       (id) =>
-        JSON.parse(localStorage.getItem("account.planner-test.study-planner.tasks.v2")).tasks.find(
-          (t) => t.id === id,
-        ),
+        JSON.parse(
+          localStorage.getItem("account.planner-test.study-planner.tasks.v2"),
+        ).tasks.find((t) => t.id === id),
       id,
     );
   const skip = (ms) => page.clock.fastForward(ms);
@@ -117,8 +117,8 @@ try {
     const spent = await card
       .getByText("Затрачено", { exact: true })
       .boundingBox();
-    assert.equal(planned.y, spent.y);
-    assert(planned.x + planned.width <= spent.x);
+    assert.equal(planned.x, spent.x);
+    assert(planned.y + planned.height <= spent.y);
     assert.equal(
       await card
         .locator("dt")
@@ -130,10 +130,16 @@ try {
     await close();
   }
   await open("Первым");
-  assert.equal(await card.locator(".task-times").count(), 0);
+  assert.equal(
+    await card.getByText(/Затрачено|Запланировано|Планировалось/).count(),
+    0,
+  );
   await btn("Выполнить задачу").click();
   await open("Первым");
-  assert.equal(await card.locator(".task-times").count(), 0);
+  assert.equal(
+    await card.getByText(/Затрачено|Запланировано|Планировалось/).count(),
+    0,
+  );
   await close();
   await open("Высокий");
   await card.getByText("Запланировано", { exact: true }).waitFor();

@@ -3,6 +3,7 @@ import type { Task } from "../tasks/types";
 import { calendarMinutes, defaults, type Durations } from "../timer/pomodoro";
 import {
   deadlineLimit,
+  earliestStart,
   eventInterval,
   freeGaps,
   occursOn,
@@ -88,7 +89,7 @@ export function feasibleDay(
   const midnight = at(0),
     tomorrow = at(1440);
   const open = at(limits.opens);
-  const earliest = Math.max(open, Math.ceil(+now / minute) * minute);
+  const earliest = Math.max(open, earliestStart(now));
   const close = at(limits.closes);
   const duration =
     calendarMinutes(task.estimated_minutes ?? 0, settings) * minute;

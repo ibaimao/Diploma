@@ -143,9 +143,13 @@ try {
     const compact = await geometry(schedule);
     assert.ok(
       compact.order &&
-        compact.height < daily.height &&
-        compact.check < daily.check &&
-        compact.size < daily.size,
+        compact.height > (width === 320 ? 27 : 39) &&
+        compact.size > (width === 320 ? 12 : 17) &&
+        (width === 320
+          ? compact.height <= 40
+          : compact.height < daily.height &&
+            compact.check < daily.check &&
+            compact.size < daily.size),
       JSON.stringify({ daily, compact }),
     );
     assert.equal(compact.color, daily.color);
@@ -157,6 +161,12 @@ try {
       await restore.getAttribute("title"),
       "Вернуть прежнее размещение",
     );
+    await btn("Месяц").click();
+    await page
+      .locator(".unplaced-task")
+      .dragTo(page.locator('td.fc-daygrid-day[data-date="2027-06-06"]'));
+    assert.equal(await schedule.count(), 0);
+    assert.equal((await saved())[0].planned_date, null);
     await setEvents([fixed("11:10", "11:25")]);
     await page.reload();
     await btn("Календарь").click();
@@ -181,7 +191,8 @@ try {
     await start.fill("13:31");
     assert.ok(await btn("Разместить", schedule).isDisabled());
     await start.fill("13:30");
-    await schedule.getByText("Окончание в 15:30").waitFor();
+    assert.equal(await schedule.locator(".placement-gap").count(), 0);
+    assert.ok(await btn("Разместить", schedule).isEnabled());
     // Change the calendar after selection, before confirmation.
     await setEvents([fixed("15:00", "16:00")]);
     await btn("Разместить", schedule).click();
@@ -193,7 +204,10 @@ try {
     await skipTime.click();
     await schedule.locator(".task-card").first().waitFor();
     assert.equal(
-      await schedule.locator(".task-title-button").last().textContent(),
+      await schedule
+        .locator(".task-card:not(.task-card--completed) .task-title-button")
+        .last()
+        .textContent(),
       original.title,
     );
     const [without] = await saved();

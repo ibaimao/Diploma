@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import { createServer } from "vite";
 
 let server, plan, scheduling, calendarMinutes;
@@ -16,6 +16,9 @@ before(async () => {
   ));
 });
 after(() => server?.close());
+beforeEach((t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: +new Date("2027-06-06T07:00") });
+});
 const day = "2027-06-07",
   now = new Date(day + "T07:00");
 const at = (clock) => +new Date(day + "T" + clock);
@@ -436,4 +439,110 @@ test("Batch scoring uses urgency, importance and risk and reserves each block be
   const sorted = [...suggestions.values()].sort((a, b) => a.start - b.start);
   assert(sorted.every((slot, i) => !i || sorted[i - 1].end <= slot.start));
   assert(queue.every((t) => !t.schedule_blocks.length));
+});
+
+test("Only local starts still ahead are available, including when a form was left open", () => {
+  const instant = new Date(at("09:14") + 30_000);
+  const changes = [
+    event("07:00", "08:10"),
+    event("10:00", "10:30", { id: "later" }),
+  ];
+  const gaps = scheduling.manualGaps(
+    task,
+    day,
+    [],
+    changes,
+    undefined,
+    instant,
+  );
+  assert.deepEqual(
+    gaps.map((gap) => gap.start),
+    [at("09:15"), at("10:30")],
+  );
+  assert.deepEqual(
+    scheduling.manualGaps(task, "2027-06-06", [], [], undefined, instant),
+    [],
+  );
+  const first = plan.suggestSlot(task, day, [], changes, instant).next().value;
+  assert.equal(first.start, at("09:15"));
+  assert.equal(plan.isSlotAvailable(first, task, [], changes, instant), true);
+  const after = new Date(at("09:15") + 100);
+  assert.equal(plan.isSlotAvailable(first, task, [], changes, after), false);
+  assert.throws(
+    () =>
+      scheduling.confirmManualSlot(
+        [task],
+        task,
+        first,
+        changes,
+        undefined,
+        after,
+      ),
+    /Промежуток/,
+  );
+  const place = (date, time, draft = task) =>
+    scheduling.placeTask([draft], draft.id, date, time, [], undefined, instant);
+  assert.throws(() => place("2027-06-06", null), /прошлом/);
+  assert.throws(
+    () => place(day, "09:14", { ...task, estimated_minutes: null }),
+    /прошлом/,
+  );
+  assert.throws(() => place(day, "08:59"), /прошлом/);
+  assert.equal(place(day, null)[0].planned_date, day);
+  assert.equal(place(day, "09:15")[0].schedule_blocks.length, 1);
+  assert.equal(place("2027-06-08", "00:00")[0].schedule_blocks.length, 1);
+  assert.deepEqual(
+    scheduling.manualGaps(
+      task,
+      day,
+      [],
+      [],
+      undefined,
+      new Date(at("23:59") + 1),
+    ),
+    [],
+  );
+});
+
+test("A single excluded occurrence frees only its own interval in both planning modes", () => {
+  for (const [extra, next] of [
+    [{ weekly: true, date: "2027-05-31" }, "2027-06-14"],
+    [{ yearly: true, date: "2026-06-07" }, "2028-06-07"],
+  ]) {
+    const series = event("09:00", "10:30", extra);
+    const events = scheduling.removeEvent([series], series.id, day, "one");
+    assert.equal(scheduling.occursOn(events[0], series.date), true);
+    assert.equal(scheduling.occursOn(events[0], day), false);
+    assert.equal(scheduling.occursOn(events[0], next), true);
+    assert.equal(scheduling.occursOn(series, day), true);
+    assert.throws(
+      () => scheduling.removeEvent(events, series.id, day, "one"),
+      /изменилось/,
+    );
+    const slot = { day, start: at("09:00"), end: at("09:25") };
+    assert.equal(plan.isSlotAvailable(slot, task, [], [series], now), false);
+    assert.equal(plan.isSlotAvailable(slot, task, [], events, now), true);
+    assert.doesNotThrow(() =>
+      scheduling.confirmManualSlot([task], task, slot, events),
+    );
+    assert.throws(
+      () => scheduling.placeTask([task], task.id, next, "09:00", events),
+      /занято/,
+    );
+    const single = event("09:05", "10:00", { id: "new" });
+    assert.doesNotThrow(() => scheduling.assertEventFree(single, [], events));
+    assert.throws(
+      () =>
+        scheduling.assertEventFree(
+          { ...single, weekly: series.weekly, yearly: series.yearly },
+          [],
+          events,
+        ),
+      /пересекаются/,
+    );
+    assert.deepEqual(
+      scheduling.removeEvent(events, series.id, next, "all"),
+      [],
+    );
+  }
 });

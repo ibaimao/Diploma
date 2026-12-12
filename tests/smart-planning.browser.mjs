@@ -301,7 +301,7 @@ try {
       .check();
     await editor.locator("[name=hours]").fill("1");
     await editor.locator("[name=minutes]").fill("15");
-    await editor.getByText(/22:45 – 00:10/).waitFor();
+    assert.equal(await editor.getByText(/22:45 – 00:10/).count(), 0);
     await btn("Сохранить", editor).click();
     const edited = (await saved()).at(-1);
     assert.equal(edited.planned_start, undefined);

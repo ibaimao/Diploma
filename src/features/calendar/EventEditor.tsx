@@ -1,5 +1,97 @@
 import { useEffect, useRef, useState } from "react";
 import type { FixedEvent } from "./scheduling";
+
+type DeleteScope = "one" | "all";
+
+function ConfirmEventDeletion({
+  event,
+  day,
+  onDelete,
+  onCancel,
+}: {
+  event: FixedEvent;
+  day: string;
+  onDelete: (scope: DeleteScope) => void;
+  onCancel: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState("");
+  const recurring = event.weekly || event.yearly;
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close?.();
+  }, []);
+  function remove(scope: DeleteScope) {
+    try {
+      onDelete(scope);
+    } catch (cause) {
+      setError((cause as Error).message);
+    }
+  }
+  return (
+    <dialog
+      className="task-dialog event-confirm"
+      ref={dialog}
+      aria-labelledby="delete-event-title"
+      onCancel={(e) => {
+        e.stopPropagation();
+        onCancel();
+      }}
+    >
+      <h2 id="delete-event-title">Удалить событие?</h2>
+      <p>
+        <span className="event-name" title={event.title}>
+          {event.title}
+        </span>
+        {new Date(day + "T12:00").toLocaleDateString("ru-RU")}
+      </p>
+      <div
+        className={
+          recurring ? "editor-actions series-actions" : "editor-actions"
+        }
+      >
+        {recurring && (
+          <>
+            <button
+              type="button"
+              className="action-pill action-yellow"
+              onClick={() => remove("one")}
+            >
+              Удалить только это событие
+            </button>
+            <button
+              type="button"
+              className="action-pill action-red"
+              onClick={() => remove("all")}
+            >
+              Удалить все повторения
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className="action-pill action-blue"
+          autoFocus
+          onClick={onCancel}
+        >
+          Отмена
+        </button>
+        {!recurring && (
+          <button
+            type="button"
+            className="action-pill action-red"
+            onClick={() => remove("one")}
+          >
+            Удалить
+          </button>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </dialog>
+  );
+}
+
 export function EventEditor({
   event,
   day,
@@ -10,10 +102,11 @@ export function EventEditor({
   event?: FixedEvent;
   day: string;
   onSave: (event: FixedEvent) => void;
-  onDelete: () => void;
+  onDelete: (scope: DeleteScope) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [confirming, setConfirming] = useState(false);
   const [repeat, setRepeat] = useState(
     event?.weekly ? "weekly" : event?.yearly ? "yearly" : "",
   );
@@ -50,6 +143,7 @@ export function EventEditor({
               end: String(data.get("end")),
               weekly: repeat === "weekly",
               yearly: repeat === "yearly",
+              excludedDates: repeat ? event?.excludedDates : undefined,
             });
             onClose();
           } catch (cause) {
@@ -98,28 +192,33 @@ export function EventEditor({
           Повторять ежегодно
         </label>
         {(event?.weekly || event?.yearly) && (
-          <p>Изменение или удаление относится ко всей серии.</p>
+          <p>Изменения применятся ко всей серии.</p>
         )}
         <div className="editor-actions">
           {event && (
             <button
               type="button"
-              onClick={() => {
-                try {
-                  onDelete();
-                  onClose();
-                } catch (cause) {
-                  setError((cause as Error).message);
-                }
-              }}
+              className="action-pill action-red"
+              onClick={() => setConfirming(true)}
             >
               Удалить событие
             </button>
           )}
-          <button className="editor-save">Сохранить</button>
+          <button className="action-pill action-green">Сохранить</button>
         </div>
         {error && <p role="alert">{error}</p>}
       </form>
+      {event && confirming && (
+        <ConfirmEventDeletion
+          event={event}
+          day={day}
+          onCancel={() => setConfirming(false)}
+          onDelete={(scope) => {
+            onDelete(scope);
+            onClose();
+          }}
+        />
+      )}
     </dialog>
   );
 }

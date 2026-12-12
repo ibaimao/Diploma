@@ -28,6 +28,8 @@ export function TaskCard({
     >
       <h3>
         <button
+          type="button"
+          title={task.title}
           className="task-title-button"
           onClick={onOpen}
           aria-label={`Открыть: ${task.title}`}
@@ -71,6 +73,7 @@ export function TaskCard({
         {task.category}
       </span>
       <button
+        type="button"
         className={`task-checkbox${task.completed ? " task-checkbox--checked" : ""}`}
         aria-label={`Выполнено: ${task.title}`}
         aria-pressed={task.completed}

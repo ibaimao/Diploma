@@ -28,7 +28,10 @@ export function calendarEntries(
       classNames: task.completed ? ["calendar-completed"] : [],
       editable: !task.completed && task.schedule_blocks.length > 0,
       durationEditable: false,
-      extendedProps: { taskId: task.id, order },
+      extendedProps: {
+        taskId: task.id,
+        order: task.completed ? tasks.length + events.length + order : order,
+      },
     };
     entries.push({
       ...common,
@@ -50,7 +53,11 @@ export function calendarEntries(
         title: event.title,
         color: "#c6c0df",
         textColor: "#354b56",
-        extendedProps: { fixedId: event.id, order: tasks.length + index },
+        extendedProps: {
+          fixedId: event.id,
+          occurrenceDay: day,
+          order: tasks.length + index,
+        },
         allDay: true,
         start: day,
       });

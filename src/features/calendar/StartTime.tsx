@@ -1,5 +1,7 @@
 import { calendarMinutes, type Durations } from "../timer/pomodoro";
 import { localDateTime } from "../../shared/time";
+import { earliestStart } from "./scheduling";
+
 export function StartTime({
   day,
   start,
@@ -7,7 +9,8 @@ export function StartTime({
   settings,
   onChange,
   deadline,
-  showPreview,
+  original,
+  now,
 }: {
   day: string;
   start: string;
@@ -15,20 +18,27 @@ export function StartTime({
   settings: Durations;
   onChange: (time: string) => void;
   deadline?: number;
-  showPreview: boolean;
+  original?: string;
+  now: Date;
 }) {
-  const from = Date.parse(day + "T" + start);
   const duration = calendarMinutes(minutes, settings) * 60_000;
-  const end = new Date(from + duration);
-  const preview =
-    showPreview && minutes > 0 && Number.isFinite(+end)
-      ? localDateTime(end)
-      : "";
   const latest = (deadline ?? Infinity) - duration;
   const midnight = new Date(day + "T00:00");
-  const noTime = latest < +midnight;
+  const tomorrow = new Date(midnight).setHours(24, 0, 0, 0);
+  // Opening an old task to change its name or notes keeps its recorded time.
+  const unchanged =
+    !!start && original === day + "T" + start && Date.parse(original) < +now;
+  const earliest = unchanged
+    ? +midnight
+    : Math.max(+midnight, earliestStart(now));
+  const tooLate = earliest >= tomorrow;
+  const noTime = latest < earliest;
+  const min =
+    !tooLate && earliest > +midnight
+      ? localDateTime(new Date(earliest)).slice(11)
+      : undefined;
   const max =
-    !noTime && latest < midnight.setHours(24, 0, 0, 0)
+    !noTime && latest < tomorrow
       ? localDateTime(new Date(latest)).slice(11)
       : undefined;
   return (
@@ -37,13 +47,18 @@ export function StartTime({
       <input
         name="start"
         type="time"
-        disabled={noTime && !start}
+        disabled={(tooLate || noTime) && !start}
+        min={min}
         max={max}
         step="60"
         value={start}
         onChange={(event) => onChange(event.target.value)}
       />
-      {noTime ? (
+      {tooLate || (start && min && start < min) ? (
+        <small role="alert">
+          Это время уже прошло. Выберите другую дату или время.
+        </small>
+      ) : noTime ? (
         <small role="alert">
           Задача не помещается до срока выполнения. Измените дату, длительность
           или срок.
@@ -55,13 +70,6 @@ export function StartTime({
             С учётом срока выполнения начните не позже {max}.
           </small>
         )
-      )}
-      {preview && (
-        <small>
-          {start} – {preview.slice(11)}
-          {preview.slice(0, 10) !== day &&
-            " · " + end.toLocaleDateString("ru-RU")}
-        </small>
       )}
     </label>
   );

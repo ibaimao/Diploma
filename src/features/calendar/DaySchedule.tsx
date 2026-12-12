@@ -2,9 +2,10 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import { ManualPlacement, type DropPlacement } from "./ManualPlacement";
 import { TaskCard } from "../tasks/TaskCard";
+import { localDay, useLocalNow } from "../../shared/time";
 import { isOverdue } from "../tasks/taskModel";
 import type { Task } from "../tasks/types";
-import { eventTimeLabel, type FixedEvent } from "./scheduling";
+import { eventTimeLabel, taskIntervals, type FixedEvent } from "./scheduling";
 
 interface Props {
   day: string;
@@ -21,12 +22,57 @@ interface Props {
 }
 
 export function DaySchedule(props: Props) {
+  const now = useLocalNow();
+  const past = props.day < localDay(now);
   const panel = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeButton.current?.focus({ preventScroll: true });
   }, []);
   const date = new Date(`${props.day}T12:00`);
+  const midnight = new Date(props.day + "T00:00").getTime();
+  const tomorrow = new Date(midnight).setHours(24, 0, 0, 0);
+  // Use the same rows while placing a task. Include blocks crossing midnight.
+  const rows = props.events.map((event) => {
+    const time = eventTimeLabel(event);
+    return {
+      at: event.start ? Date.parse(props.day + "T" + event.start) : Infinity,
+      content: (
+        <li key={"event-" + event.id}>
+          <button
+            type="button"
+            className="schedule-event"
+            onClick={() => props.onEvent(event)}
+          >
+            <span className="day-entry-title" title={event.title}>
+              {event.title}
+            </span>
+            {time && <span className="task-timing">{time}</span>}
+          </button>
+        </li>
+      ),
+    };
+  });
+  for (const task of props.tasks) {
+    const block = taskIntervals(task).find(
+      ({ start, end }) => start < tomorrow && end > midnight,
+    );
+    if (!block && task.planned_date !== props.day) continue;
+    rows.push({
+      at: task.completed || !block ? Infinity : block.start,
+      content: (
+        <TaskCard
+          key={task.id}
+          task={task}
+          showIntervals
+          overdue={isOverdue(task, now)}
+          onToggle={() => props.onToggle(task)}
+          onOpen={() => props.onOpen(task)}
+        />
+      ),
+    });
+  }
+  rows.sort((a, b) => a.at - b.at);
   return (
     <section
       ref={panel}
@@ -57,7 +103,7 @@ export function DaySchedule(props: Props) {
             year: "numeric",
           })}
         </p>
-        {props.drop && (
+        {props.drop && !past && (
           <button
             type="button"
             className="add-untimed"
@@ -67,7 +113,7 @@ export function DaySchedule(props: Props) {
           </button>
         )}
       </div>
-      {props.canAdd && (
+      {props.canAdd && !past && (
         <div className="calendar-toolbar">
           <button onClick={props.onAdd}>
             <Plus />
@@ -79,6 +125,9 @@ export function DaySchedule(props: Props) {
       {props.drop ? (
         <ManualPlacement
           {...props.drop}
+          tasks={props.tasks}
+          rows={rows}
+          now={now}
           panel={panel}
           day={props.day}
           events={props.events}
@@ -87,27 +136,9 @@ export function DaySchedule(props: Props) {
       ) : (
         <>
           <ul className="task-list" aria-label="Задачи выбранного дня">
-            {props.tasks.map((task) => (
-              <TaskCard
-                key={task.id}
-                task={task}
-                showIntervals
-                overdue={isOverdue(task, new Date())}
-                onToggle={() => props.onToggle(task)}
-                onOpen={() => props.onOpen(task)}
-              />
-            ))}
+            {rows.map((row) => row.content)}
           </ul>
-          {props.tasks.length === 0 && <p>На этот день задач нет</p>}
-          {props.events.map((event) => (
-            <button
-              className="schedule-event"
-              key={event.id}
-              onClick={() => props.onEvent(event)}
-            >
-              {[eventTimeLabel(event), event.title].filter(Boolean).join(" · ")}
-            </button>
-          ))}
+          {rows.length === 0 && <p>На этот день задач нет</p>}
         </>
       )}
     </section>

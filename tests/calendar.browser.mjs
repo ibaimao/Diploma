@@ -16,6 +16,7 @@ const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 await usePlannerFixture(page);
+await page.clock.install({ time: new Date("2027-06-07T08:15:05+07:00") });
 await page.goto(process.env.APP_URL ?? "http://localhost:5173");
 await page.getByRole("button", { name: "Календарь", exact: true }).click();
 await page
@@ -72,7 +73,7 @@ await schedule.waitFor({ timeout: 5000 });
 assert.equal(await confirm.isDisabled(), true);
 const emptyStart = schedule.getByLabel("Время начала");
 assert.equal(await emptyStart.inputValue(), "");
-assert.equal(await emptyStart.getAttribute("min"), "00:00");
+assert.equal(await emptyStart.getAttribute("min"), "08:16");
 assert.equal(await emptyStart.getAttribute("max"), "21:30");
 assert.equal(await schedule.locator(".placement-gap").count(), 0);
 await schedule.getByRole("button", { name: "Отменить" }).click();

@@ -51,7 +51,9 @@ before(async () => {
     this.open = true;
   };
 });
-beforeEach(async () => {
+beforeEach(async (t) => {
+  // Keep the morning slots used by the fixtures in the future at any run time.
+  t.mock.timers.enable({ apis: ["Date"], now: +new Date("2026-12-08T07:15") });
   window.localStorage.clear();
   container = document.createElement("div");
   document.body.append(container);
@@ -473,8 +475,8 @@ test("Editing can clear estimate and deadline while preserving actual time and r
     schedule_blocks: [
       {
         id: "block",
-        starts_at: "2027-02-10T10:00:00Z",
-        ends_at: "2027-02-10T11:00:00Z",
+        starts_at: new Date(today() + "T10:00").toISOString(),
+        ends_at: new Date(today() + "T11:00").toISOString(),
       },
     ],
   };
@@ -1202,6 +1204,11 @@ test("Fixed event form creates, edits and deletes a series with persistence", as
   );
   await act(() => container.querySelector(".fc-event").click());
   await click("Удалить событие");
+  assert.equal(scheduling.loadEvents(window.localStorage).length, 1);
+  await click("Отмена");
+  assert.equal(scheduling.loadEvents(window.localStorage).length, 1);
+  await click("Удалить событие");
+  await click("Удалить все повторения");
   assert.deepEqual(scheduling.loadEvents(window.localStorage), []);
 });
 
@@ -1351,4 +1358,30 @@ test("Overlong legacy notes and categories are cleared independently with a rest
   assert.equal(cleaned[2].category, "");
   assert.deepEqual(repo.load(), cleaned);
   assert.equal(window.localStorage.getItem(storage.TASKS_KEY + ".before-text-limits"), raw);
+});
+
+test("Past tasks can be viewed and annotated but not newly scheduled, moved or restored into the past", () => {
+  const past = model.createTask(input({planned_date: "2026-12-07"}));
+  const [changed] = model.editTask([past], past.id, {...past, note: "Запись из истории"});
+  assert.equal(changed.note, "Запись из истории");
+  const task = model.createTask(input());
+  assert.throws(() => model.editTask([task], task.id, {...task, planned_date: past.planned_date}), /прошлом/);
+  assert.throws(() => model.editTask([task], task.id, task, undefined, "07:00"), /прошлом/);
+  const [early] = scheduling.placeTask([task], task.id, today(), "07:00", [], undefined, new Date(today() + "T06:00"));
+  const pending = model.unplaceTask([early], early.id, early);
+  assert.throws(() => scheduling.restorePlacement(pending, early.id, []), /прошлом/);
+  assert.equal(pending[0].previous_placement.planned_start, "07:00");
+});
+
+test("A skipped weekly date survives reload and corrupt exceptions fail without overwriting storage", () => {
+  const event = {id: "lecture", title: "Курс", date: today(), weekly: true, start: "", end: ""};
+  const remaining = scheduling.removeEvent([event], event.id, today(), "one");
+  const store = window.localStorage;
+  scheduling.saveEvents(store, remaining);
+  assert.deepEqual(scheduling.loadEvents(store), remaining);
+  assert.equal(scheduling.occursOn(remaining[0], today()), false);
+  assert.equal(scheduling.occursOn(remaining[0], "2026-12-15"), true);
+  for (const excludedDates of [1, [undefined], ["2027-02-31"]])
+    assert.throws(() => scheduling.saveEvents(store, [{...event, excludedDates}]));
+  assert.deepEqual(scheduling.loadEvents(store), remaining);
 });

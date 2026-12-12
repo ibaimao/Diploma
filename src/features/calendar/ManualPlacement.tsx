@@ -1,78 +1,28 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { Plus } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type ReactElement,
+} from "react";
+import { ArrowLeft, Plus } from "lucide-react";
 import type { Task } from "../tasks/types";
 import { calendarMinutes, type Durations } from "../timer/pomodoro";
 import { calendarTaskColor } from "./calendarEntries";
-import {
-  eventTimeLabel,
-  manualGaps,
-  taskIntervals,
-  type FixedEvent,
-  type Span,
-} from "./scheduling";
+import { manualGaps, type FixedEvent, type Span } from "./scheduling";
 import { slotClock, type Slot } from "./smartPlanning";
 import "./manualPlacement.css";
 
 export interface DropPlacement {
   task: Task;
-  tasks: Task[];
   settings: Durations;
   onConfirm: (slot: Slot | null) => void;
   clearError: () => void;
 }
 
-type Row = {
-  key: string;
-  at: number;
-  title: string;
-  time: string;
-  color: string;
-  completed?: boolean;
-};
-
 const clockEnd = (end: number) =>
   slotClock(end) === "00:00" ? "24:00" : slotClock(end);
 const label = (gap: Span) => slotClock(gap.start) + " – " + clockEnd(gap.end);
-
-function scheduleRows(day: string, tasks: Task[], events: FixedEvent[]) {
-  const midnight = new Date(day + "T00:00");
-  const tomorrow = new Date(midnight).setHours(24, 0, 0, 0);
-  const rows: Row[] = [];
-  for (const task of tasks) {
-    const spans = taskIntervals(task);
-    const base = {
-      title: task.title,
-      color: calendarTaskColor(task.priority),
-      completed: task.completed,
-    };
-    if (!spans.length && task.planned_date === day)
-      rows.push({ ...base, key: task.id, at: Infinity, time: "" });
-    for (const span of spans) {
-      if (span.end <= +midnight || span.start >= tomorrow) continue;
-      const start = Math.max(span.start, +midnight);
-      rows.push({
-        ...base,
-        key: task.id + "-" + span.start,
-        at: task.completed ? Infinity : start,
-        time:
-          task.planned_start ??
-          label({ start, end: Math.min(tomorrow, span.end) }),
-      });
-    }
-  }
-  for (const event of events)
-    rows.push({
-      key: "event-" + event.id,
-      title: event.title,
-      color: "#dbd3e8",
-      at:
-        event.start && event.end
-          ? Date.parse(day + "T" + event.start)
-          : Infinity,
-      time: eventTimeLabel(event),
-    });
-  return rows;
-}
 
 // The original calendar drag has finished. This preview stays inside the day
 // even when the schedule is scrolled. Gap buttons also work by keyboard or tap.
@@ -95,7 +45,9 @@ function MovingTask({
       if (!host || !chip) return;
       if (
         event.pointerType !== "mouse" ||
-        (event.target as Element).closest("button, input")
+        (event.target as Element).closest(
+          "button:not(.task-title-button, .schedule-event), input",
+        )
       ) {
         hide();
         return;
@@ -140,6 +92,8 @@ function MovingTask({
 export function ManualPlacement({
   task,
   tasks,
+  rows,
+  now,
   day,
   events,
   settings,
@@ -149,17 +103,20 @@ export function ManualPlacement({
   clearError,
 }: DropPlacement & {
   day: string;
+  tasks: Task[];
+  rows: { at: number; content: ReactElement }[];
+  now: Date;
   events: FixedEvent[];
   panel: RefObject<HTMLElement | null>;
   onCancel: () => void;
 }) {
   const minutes = calendarMinutes(task.estimated_minutes ?? 0, settings);
-  const gaps = manualGaps(task, day, tasks, events, settings);
-  const rows = scheduleRows(day, tasks, events);
+  const gaps = manualGaps(task, day, tasks, events, settings, now);
   const empty = !rows.some((row) => Number.isFinite(row.at));
   const [picked, setPicked] = useState<number | null>(null);
   const [start, setStart] = useState("");
-  const chosen = empty ? gaps[0] : gaps.find((gap) => gap.start === picked);
+  // The left edge of today's first gap advances with the clock.
+  const chosen = empty ? gaps[0] : gaps.find((gap) => gap.end === picked);
   const from = Date.parse(day + "T" + start);
   const end = from + minutes * 60_000;
   const valid = chosen && from >= chosen.start && end <= chosen.end;
@@ -171,7 +128,7 @@ export function ManualPlacement({
 
   function choose(gap: Span) {
     clearError();
-    setPicked(gap.start);
+    setPicked(gap.end);
     setStart("");
   }
   function renderGap(gap: Span) {
@@ -198,7 +155,9 @@ export function ManualPlacement({
     return (
       <div className="pinned-placement" ref={pinned}>
         <div className="pinned-task" style={{ backgroundColor: color }}>
-          <strong>{task.title}</strong>
+          <strong className="day-entry-title" title={task.title}>
+            {task.title}
+          </strong>
           <label>
             Время начала
             <input
@@ -220,12 +179,26 @@ export function ManualPlacement({
           <span>
             Начало {min === max ? "в " + min : "с " + min + " до " + max}
           </span>
-          {valid && <span>Окончание в {clockEnd(end)}</span>}
         </div>
         {start && !valid && (
           <p role="alert">Выберите время в пределах промежутка.</p>
         )}
         <div className="drop-actions">
+          {gaps.length > 1 && (
+            <button
+              type="button"
+              className="change-gap"
+              aria-label="Выбрать другой промежуток"
+              title="Выбрать другой промежуток"
+              onClick={() => {
+                clearError();
+                setStart("");
+                setPicked(null);
+              }}
+            >
+              <ArrowLeft size={18} />
+            </button>
+          )}
           <button
             type="submit"
             className="action-pill action-green"
@@ -245,24 +218,10 @@ export function ManualPlacement({
     );
   }
   const timeline = [
-    ...rows.map((row) => ({
-      ...row,
-      content: (
-        <div
-          className={
-            "placement-entry" + (row.completed ? " calendar-completed" : "")
-          }
-          style={{ backgroundColor: row.color }}
-        >
-          <span>{row.title}</span>
-          {row.time && <span>{row.time}</span>}
-        </div>
-      ),
-    })),
-    ...gaps.map((gap) => ({
+    ...rows,
+    ...(chosen ? [chosen] : gaps).map((gap) => ({
       at: gap.start,
-      key: "gap-" + gap.start,
-      content: renderGap(gap),
+      content: <li key={"gap-" + gap.end}>{renderGap(gap)}</li>,
     })),
   ].sort((a, b) => a.at - b.at);
 
@@ -291,10 +250,11 @@ export function ManualPlacement({
           )}
         </>
       )}
-      <ul className="placement-timeline" aria-label="Расписание для размещения">
-        {timeline.map((row) => (
-          <li key={row.key}>{row.content}</li>
-        ))}
+      <ul
+        className="task-list placement-timeline"
+        aria-label="Расписание для размещения"
+      >
+        {timeline.map((row) => row.content)}
       </ul>
       {!chosen && (
         <div className="drop-actions">

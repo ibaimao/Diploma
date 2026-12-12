@@ -12,7 +12,7 @@ import {
   categoryLimit,
 } from "./taskModel";
 import { exactDeadline } from "./taskDates";
-import { localDay, localDateTime } from "../../shared/time";
+import { localDay, localDateTime, useLocalNow } from "../../shared/time";
 
 import { usePlannerStorage } from "../../shared/plannerStorage";
 import {
@@ -121,13 +121,15 @@ function TaskEditor({
   const storage = usePlannerStorage();
   const settings = readDurations(storage);
   const [options, setOptions] = useState<Options | null>(null);
-  const [start, setStart] = useState(
+  const now = useLocalNow();
+  const today = localDay(now);
+  const originalStart =
     task?.planned_start ??
-      (task?.schedule_blocks[0]
-        ? slotClock(Date.parse(task.schedule_blocks[0].starts_at))
-        : ""),
-  );
-  const [previewDay, setPreviewDay] = useState(
+    (task?.schedule_blocks[0]
+      ? slotClock(Date.parse(task.schedule_blocks[0].starts_at))
+      : "");
+  const [start, setStart] = useState(originalStart);
+  const [plannedDay, setPlannedDay] = useState(
     task ? (task.planned_date ?? "") : day,
   );
   const [estimate, setEstimate] = useState(task?.estimated_minutes ?? 0);
@@ -375,9 +377,14 @@ function TaskEditor({
                 Дата выполнения
                 <input
                   onChange={(e) => {
-                    setPreviewDay(e.target.value);
+                    setPlannedDay(e.target.value);
                     if (!e.target.value) setStart("");
                   }}
+                  min={
+                    plannedDay === task?.planned_date && plannedDay < today
+                      ? undefined
+                      : today
+                  }
                   name="planned_date"
                   type="date"
                   defaultValue={task ? (task.planned_date ?? "") : day}
@@ -528,13 +535,18 @@ function TaskEditor({
             )}
             {(!planning || fixedDay) && planningMode === "manual" && (
               <StartTime
-                day={previewDay}
+                day={fixedDay ? day : plannedDay}
                 start={start}
                 onChange={setStart}
                 minutes={withDuration ? estimate : 0}
                 settings={settings}
                 deadline={due}
-                showPreview={!!task}
+                now={now}
+                original={
+                  task?.planned_date
+                    ? task.planned_date + "T" + originalStart
+                    : undefined
+                }
               />
             )}
             {planning && !fixedDay && (

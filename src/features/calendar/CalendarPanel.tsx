@@ -17,6 +17,7 @@ import {
   assertEventFree,
   EVENTS_KEY,
   loadEvents,
+  removeEvent,
   placeTask,
   restorePlacement,
   confirmManualSlot,
@@ -62,9 +63,9 @@ export function CalendarPanel({
   const [title, setTitle] = useState("");
   const [currentPeriod, setCurrentPeriod] = useState(true);
   const [adding, setAdding] = useState(false);
-  const [eventEditor, setEventEditor] = useState<FixedEvent | "new" | null>(
-    null,
-  );
+  const [eventEditor, setEventEditor] = useState<
+    { event: FixedEvent; day: string } | "new" | null
+  >(null);
   const [events, setEvents] = useState<FixedEvent[]>([]);
   const [eventsReady, setEventsReady] = useState(false);
   const [eventError, setEventError] = useState("");
@@ -72,6 +73,7 @@ export function CalendarPanel({
   useEffect(() => {
     if (!reveal) return;
     setDayOpen(false);
+    setDropError("");
     setDropId(null);
     setHighlight(null);
     if (!reveal.day) {
@@ -123,6 +125,8 @@ export function CalendarPanel({
   const unplaced = store.tasks.filter((task) => task.planned_date === null);
   const dropped = unplaced.find((task) => task.id === dropId);
   function closeDay() {
+    setDropError("");
+    setDropId(null);
     setDayOpen(false);
     requestAnimationFrame(() => {
       const link = frame.current?.querySelector<HTMLElement>(
@@ -132,11 +136,13 @@ export function CalendarPanel({
     });
   }
   function view(next: typeof mode) {
+    setDropError("");
     setDayOpen(false);
     setMode(next);
     calendar.current?.getApi().changeView(next, selectedDay);
   }
   function changePeriod(direction: number) {
+    setDropError("");
     const api = calendar.current!.getApi();
     if (direction < 0) api.prev();
     else api.next();
@@ -185,6 +191,11 @@ export function CalendarPanel({
   }
   const feedback = (
     <>
+      {dropError && (
+        <p ref={dropAlert} tabIndex={-1} role="alert">
+          {dropError}
+        </p>
+      )}
       {store.error && (
         <p role="alert">
           {store.error} <button onClick={store.reload}>Повторить</button>
@@ -237,7 +248,7 @@ export function CalendarPanel({
               Добавить событие
             </button>
           </div>
-          {feedback}
+          {!dayOpen && feedback}
           <div className="calendar-dates">
             <button
               aria-label="Предыдущий период"
@@ -317,11 +328,18 @@ export function CalendarPanel({
             dateClick={(info) => openDay(info.date)}
             droppable={store.ready && eventsReady && !dayOpen}
             dropAccept=".unplaced-task"
+            eventAllow={(drop) => localDay(drop.start) >= localDay(new Date())}
             drop={({ date, draggedEl }) => {
               const task = unplaced.find(
                 (item) => item.id === draggedEl.dataset.taskId,
               );
               if (!task) return;
+              if (localDay(date) < localDay(new Date())) {
+                setDropError(
+                  "Этот день уже прошёл. Перетащите задачу на сегодня или на будущую дату.",
+                );
+                return;
+              }
               openDay(date);
               if (task.estimated_minutes) setDropId(task.id);
               else commitDrop(task, localDay(date), null);
@@ -333,12 +351,16 @@ export function CalendarPanel({
                 (item) => item.id === event.extendedProps.taskId,
               );
               if (task) onOpen(task);
-              else
-                setEventEditor(
-                  events.find(
-                    (item) => item.id === event.extendedProps.fixedId,
-                  ) ?? null,
+              else {
+                const fixed = events.find(
+                  (item) => item.id === event.extendedProps.fixedId,
                 );
+                if (fixed)
+                  setEventEditor({
+                    event: fixed,
+                    day: event.extendedProps.occurrenceDay,
+                  });
+              }
             }}
             eventDrop={(info) => {
               const task = store.tasks.find(
@@ -370,20 +392,17 @@ export function CalendarPanel({
           <div className="day-overlay">
             <DaySchedule
               day={selectedDay}
-              tasks={sortedTasks.filter(
-                (task) => task.planned_date === selectedDay,
-              )}
+              tasks={sortedTasks}
               events={events.filter((event) => occursOn(event, selectedDay))}
               canAdd={store.ready && eventsReady && !dropped}
               onAdd={() => setAdding(true)}
               onClose={closeDay}
               onOpen={onOpen}
               onToggle={onToggle}
-              onEvent={setEventEditor}
+              onEvent={(event) => setEventEditor({ event, day: selectedDay })}
               drop={
                 dropped && {
                   task: dropped,
-                  tasks: store.tasks,
                   settings: readDurations(storage),
                   clearError: () => setDropError(""),
                   onConfirm: (slot) => commitDrop(dropped, selectedDay, slot),
@@ -391,11 +410,6 @@ export function CalendarPanel({
               }
             >
               {feedback}
-              {dropError && (
-                <p ref={dropAlert} tabIndex={-1} role="alert">
-                  {dropError}
-                </p>
-              )}
             </DaySchedule>
           </div>
         )}
@@ -431,8 +445,8 @@ export function CalendarPanel({
       )}
       {eventEditor !== null && (
         <EventEditor
-          event={eventEditor === "new" ? undefined : eventEditor}
-          day={selectedDay}
+          event={eventEditor === "new" ? undefined : eventEditor.event}
+          day={eventEditor === "new" ? selectedDay : eventEditor.day}
           onClose={() => setEventEditor(null)}
           onSave={(event) => {
             const others = loadEvents(storage).filter(
@@ -446,11 +460,15 @@ export function CalendarPanel({
             saveEvents(storage, [...others, event]);
             reloadEvents();
           }}
-          onDelete={() => {
+          onDelete={(scope) => {
+            if (eventEditor === "new") return;
             saveEvents(
               storage,
-              loadEvents(storage).filter(
-                (event) => event.id !== (eventEditor as FixedEvent).id,
+              removeEvent(
+                loadEvents(storage),
+                eventEditor.event.id,
+                eventEditor.day,
+                scope,
               ),
             );
             reloadEvents();

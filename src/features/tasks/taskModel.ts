@@ -1,6 +1,10 @@
 import type { Task, TaskColor, TaskInput, TaskPriority } from "./types";
 import { defaults, type Durations } from "../timer/pomodoro";
-import { placeTask, taskIntervals } from "../calendar/scheduling";
+import {
+  assertUpcoming,
+  placeTask,
+  taskIntervals,
+} from "../calendar/scheduling";
 import { localDay, localDateTime } from "../../shared/time";
 import { deadlineAt, isLocalDate, isInstant } from "./taskDates";
 
@@ -100,7 +104,10 @@ export function editTask(
     task.id === id ? { ...task, ...clean } : task,
   );
   const task = next.find((task) => task.id === id)!;
-  if (previous.planned_date !== task.planned_date) delete task.day_tail_order;
+  if (previous.planned_date !== task.planned_date) {
+    if (task.planned_date) assertUpcoming(task.planned_date);
+    delete task.day_tail_order;
+  }
   if (task.planned_date) delete task.previous_placement;
   if (
     task.planned_date &&
@@ -212,6 +219,9 @@ export function sortForSchedule(tasks: Task[], today?: string) {
           Infinity,
         );
   return sortByDeadline(tasks).sort((a, b) => {
+    if (a.completed !== b.completed) return a.completed ? 1 : -1;
+    if (a.completed && b.completed)
+      return (a.completed_at ?? "").localeCompare(b.completed_at ?? "");
     const first = start(a),
       second = start(b);
     if (first !== second) return first - second;

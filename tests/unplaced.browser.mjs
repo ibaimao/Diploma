@@ -160,7 +160,7 @@ try {
     await free.first().waitFor();
     assert.equal(await start.count(), 0);
     assert.deepEqual(await free.locator("span:last-child").allTextContents(), [
-      "00:00 – 08:00",
+      "06:01 – 08:00",
       "09:30 – 11:00",
       "11:01 – 14:00",
     ]);
@@ -180,7 +180,9 @@ try {
     await start.fill("09:36");
     assert.ok(await button("Разместить", schedule).isDisabled());
     await start.fill("09:35");
-    await schedule.getByText("Окончание в 11:00").waitFor();
+    assert.equal(await free.count(), 0);
+    assert.ok(await button("Разместить", schedule).isEnabled());
+    await button("Выбрать другой промежуток", schedule).click();
     await free.last().click();
     assert.equal(await start.getAttribute("min"), "11:01");
     assert.equal(await start.getAttribute("max"), "12:35");
@@ -192,9 +194,22 @@ try {
     await free.first().click();
     assert.equal(await start.getAttribute("max"), "06:35");
     await start.fill("05:55");
+    assert.ok(await button("Разместить", schedule).isDisabled());
+    await start.fill("06:01");
+    assert.ok(await button("Разместить", schedule).isEnabled());
+    await page.clock.fastForward(60000);
+    assert.equal(await start.getAttribute("min"), "06:02");
+    assert.equal(await start.inputValue(), "06:01");
+    assert.ok(await button("Разместить", schedule).isDisabled());
+    assert.ok(
+      await schedule
+        .locator(".add-untimed")
+        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16),
+    );
+    await start.fill("06:15");
     await page.screenshot({ path: "work/drop-time-" + width + ".png" });
     await button("Разместить", schedule).click();
-    await schedule.getByText("05:55 – 07:20").waitFor();
+    await schedule.getByText("06:15 – 07:40").waitFor();
     await close.click();
     assert.equal(await chip(1).count(), 0);
 

@@ -12,6 +12,7 @@ export interface FixedEvent {
   end: string;
   weekly: boolean;
   yearly?: boolean;
+  excludedDates?: string[];
 }
 export const EVENTS_KEY = "study-planner.events.v1";
 export function validateEvent(event: FixedEvent) {
@@ -22,6 +23,9 @@ export function validateEvent(event: FixedEvent) {
     typeof event.weekly !== "boolean" ||
     (event.yearly !== undefined && typeof event.yearly !== "boolean") ||
     (event.weekly && event.yearly) ||
+    (event.excludedDates !== undefined &&
+      (!Array.isArray(event.excludedDates) ||
+        !event.excludedDates.every(isLocalDate))) ||
     typeof event.start !== "string" ||
     typeof event.end !== "string"
   )
@@ -53,7 +57,7 @@ export function saveEvents(
   storage.setItem(EVENTS_KEY, JSON.stringify({ version: 1, events }));
 }
 export function occursOn(event: FixedEvent, day: string) {
-  if (day < event.date) return false;
+  if (day < event.date || event.excludedDates?.includes(day)) return false;
   if (event.yearly) return day.slice(5) === event.date.slice(5);
   if (event.weekly)
     return (
@@ -61,6 +65,23 @@ export function occursOn(event: FixedEvent, day: string) {
       new Date(`${event.date}T12:00`).getDay()
     );
   return day === event.date;
+}
+export function removeEvent(
+  events: FixedEvent[],
+  id: string,
+  day: string,
+  scope: "one" | "all",
+) {
+  const event = events.find((item) => item.id === id);
+  if (!event || !isLocalDate(day) || !occursOn(event, day))
+    throw new Error("Событие уже изменилось. Откройте его заново.");
+  if (scope === "all" || !(event.weekly || event.yearly))
+    return events.filter((item) => item.id !== id);
+  return events.map((item) =>
+    item.id === id
+      ? { ...item, excludedDates: [...(item.excludedDates ?? []), day] }
+      : item,
+  );
 }
 export function eventTimeLabel(event: FixedEvent) {
   if (event.start && event.end) return `${event.start} – ${event.end}`;
@@ -73,7 +94,11 @@ function shareOccurrence(a: FixedEvent, b: FixedEvent) {
   if (!b.weekly && !b.yearly) return occursOn(a, b.date);
   // An annual date eventually falls on every weekday, including February 29.
   if (a.weekly !== b.weekly) return true;
-  return occursOn(a, b.date) || occursOn(b, a.date);
+  // Finite exceptions cannot prevent two matching series overlapping later.
+  return a.weekly
+    ? new Date(a.date + "T12:00").getDay() ===
+        new Date(b.date + "T12:00").getDay()
+    : a.date.slice(5) === b.date.slice(5);
 }
 export function eventInterval(event: FixedEvent, day: string) {
   if (!event.start || !event.end || !occursOn(event, day)) return null;
@@ -101,6 +126,16 @@ export function taskIntervals(task: Task) {
 }
 export type Span = { start: number; end: number };
 
+// Inputs have minute precision. A partially elapsed minute cannot be booked.
+export const earliestStart = (now: Date) => Math.ceil(+now / 60_000) * 60_000;
+
+export function assertUpcoming(day: string, start?: number, now = new Date()) {
+  if (day < localDay(now) || (start !== undefined && start < +now))
+    throw new Error(
+      "Нельзя разместить задачу в прошлом. Выберите другую дату или время.",
+    );
+}
+
 // Both planning modes pass occupied intervals sorted by start.
 export function freeGaps(start: number, end: number, busy: Span[]) {
   const gaps: Span[] = [];
@@ -119,6 +154,7 @@ export function manualGaps(
   tasks: Task[],
   events: FixedEvent[],
   settings: Durations = defaults,
+  now = new Date(),
 ) {
   if (!task.estimated_minutes) return [];
   const midnight = new Date(day + "T00:00");
@@ -135,7 +171,7 @@ export function manualGaps(
   busy.sort((a, b) => a.start - b.start);
   const minute = 60_000;
   const length = calendarMinutes(task.estimated_minutes, settings) * minute;
-  return freeGaps(+midnight, end, busy)
+  return freeGaps(Math.max(+midnight, earliestStart(now)), end, busy)
     .map(({ start, end }) => ({
       // Start-only appointments reserve a point. Offer the next whole minute.
       start: Math.ceil(start / minute) * minute,
@@ -151,10 +187,11 @@ export function confirmManualSlot(
   slot: Slot,
   events: FixedEvent[],
   settings: Durations = defaults,
+  now = new Date(),
 ) {
   const length =
     calendarMinutes(task.estimated_minutes ?? 0, settings) * 60_000;
-  const fits = manualGaps(task, slot.day, tasks, events, settings).some(
+  const fits = manualGaps(task, slot.day, tasks, events, settings, now).some(
     (gap) => slot.start >= gap.start && slot.end <= gap.end,
   );
   if (
@@ -173,6 +210,7 @@ export function confirmManualSlot(
     localDateTime(new Date(slot.start)).slice(11),
     events,
     settings,
+    now,
   );
 }
 
@@ -228,6 +266,7 @@ export function restorePlacement(
   tasks: Task[],
   id: string,
   events: FixedEvent[],
+  now = new Date(),
 ) {
   const task = tasks.find((item) => item.id === id);
   const previous = task?.previous_placement;
@@ -246,6 +285,9 @@ export function restorePlacement(
     restored.planned_date > localDay(new Date(deadlineAt(restored.deadline)))
   )
     throw new Error("Прежняя дата позже срока выполнения.");
+  assertUpcoming(restored.planned_date, undefined, now);
+  for (const { start } of taskIntervals(restored))
+    assertUpcoming(restored.planned_date, start, now);
   assertTaskTime(restored, tasks, events);
   return tasks.map((item) => (item.id === id ? restored : item));
 }
@@ -257,15 +299,18 @@ export function placeTask(
   time: string | null,
   events: FixedEvent[],
   settings: Durations = defaults,
+  now = new Date(),
 ): Task[] {
   const task = tasks.find((task) => task.id === id);
   if (!task) throw new Error("Задача уже удалена.");
   if (!isLocalDate(day)) throw new Error("Выберите дату.");
+  assertUpcoming(day, undefined, now);
   let schedule_blocks: Task["schedule_blocks"] = [];
   let planned_start: string | undefined;
   if (time) {
     const exact = exactDeadline(day, time);
     const start = Date.parse(exact.kind === "datetime" ? exact.at : "");
+    assertUpcoming(day, start, now);
     const end =
       start + calendarMinutes(task.estimated_minutes ?? 0, settings) * 60000;
     if (!Number.isFinite(end) || !Number.isFinite(new Date(end).getTime()))
