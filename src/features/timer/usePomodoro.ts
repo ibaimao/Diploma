@@ -151,7 +151,7 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
       update({ ...current, started: true, endsAt: now + current.remaining });
     }
   }
-  function selectTask(id: string, restart = false) {
+  function selectTask(id: string | null, restart = false) {
     const now = Date.now();
     if (!sync(now) || !record(now)) return;
     setReviewing(false);
@@ -161,7 +161,7 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
       playCue("work");
       update({ ...fresh, started: true, endsAt: now + fresh.duration });
     }
-    since.current = latest.current.endsAt === null ? null : now;
+    since.current = id && latest.current.endsAt !== null ? now : null;
   }
   function reset() {
     const now = Date.now();

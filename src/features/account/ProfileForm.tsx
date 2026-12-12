@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { planningAreas, type PlanningArea } from "../../shared/planningAreas";
 import { accountRequest, message, portraits, type Profile } from "./api";
 
 export function ProfileForm({
@@ -12,7 +11,6 @@ export function ProfileForm({
   close: () => void;
 }) {
   const [avatar, setAvatar] = useState(profile.avatar);
-  const [selectedAreas, setSelectedAreas] = useState(profile.planning_areas);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -29,7 +27,7 @@ export function ProfileForm({
         id: profile.id,
         avatar,
         name: String(fields.get("name")),
-        planning_areas: selectedAreas,
+        planning_areas: profile.planning_areas,
       });
       if (!result.profile) throw new Error("Не удалось сохранить профиль.");
       save(result.profile);
@@ -76,34 +74,6 @@ export function ProfileForm({
             required
           />
         </label>
-        <fieldset
-          className="planning-areas"
-          aria-describedby="planning-areas-help"
-        >
-          <legend>Сферы планирования</legend>
-          <small id="planning-areas-help">
-            Можно выбрать несколько вариантов или пропустить
-          </small>
-          <div className="planning-areas-options">
-            {(Object.keys(planningAreas) as PlanningArea[]).map((area) => (
-              <button
-                key={area}
-                type="button"
-                aria-pressed={selectedAreas.includes(area)}
-                disabled={busy}
-                onClick={() =>
-                  setSelectedAreas((previous) =>
-                    previous.includes(area)
-                      ? previous.filter((item) => item !== area)
-                      : [...previous, area],
-                  )
-                }
-              >
-                {planningAreas[area]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
         {error && <p role="alert">{error}</p>}
         <button className="account-primary" disabled={busy}>
           Сохранить профиль

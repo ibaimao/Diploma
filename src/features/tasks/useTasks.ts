@@ -1,7 +1,6 @@
 import { usePlannerStorage } from "../../shared/plannerStorage";
 import { useCallback, useEffect, useState } from "react";
-import { assertFree, loadEvents, taskIntervals } from "../calendar/scheduling";
-import { deadlineAt } from "./taskDates";
+import { assertTaskTime, loadEvents } from "../calendar/scheduling";
 import type { Task } from "./types";
 import { createTaskRepository, TASKS_KEY } from "./taskStorage";
 
@@ -35,18 +34,10 @@ export function useTasks() {
     const repository = createTaskRepository(storage);
     const next = update(repository.load());
     const events = loadEvents(storage);
-    for (const task of next)
-      for (const { start, end } of taskIntervals(task)) {
-        if (
-          task.deadline &&
-          (task.planned_start ? start : end) >
-            deadlineAt(task.deadline) + (task.deadline.kind === "date" ? 1 : 0)
-        )
-          throw new Error(
-            "Нельзя разместить задачу после срока выполнения: задача закончится позже установленного срока.",
-          );
-        assertFree(start, end, next, events, task.id);
-      }
+    for (const task of next) {
+      if (task.completed) continue;
+      assertTaskTime(task, next, events);
+    }
     repository.save(next);
     setTasks(next);
     setError("");

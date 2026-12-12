@@ -219,6 +219,118 @@ test("Weekly and yearly commitments, earlier load and unslotted estimates count"
     at("08:00"),
   );
 });
+test("A partly elapsed meal or rest window cannot erase all of today's suggestions", () => {
+  for (const clock of ["09:45:01", "14:35:10", "20:45:00", "21:15:00"]) {
+    const current = new Date(day + "T" + clock);
+    const slot = plan.suggestSlot(task, day, [], [], current).next().value;
+    assert.ok(slot, clock);
+    assert.equal(slot.start, Math.ceil(+current / 60000) * 60000);
+    assert.ok(plan.isSlotAvailable(slot, task, [], [], current));
+  }
+  const breakfast = [event("08:00", "09:45")];
+  assert.ok(
+    plan.suggestSlot(task, day, [], breakfast, new Date(day + "T09:50")).next()
+      .value,
+  );
+  // A meal still possible across the current minute must remain possible.
+  const limited = [event("08:00", "09:30")];
+  const result = plan.suggestSlot(
+    task,
+    day,
+    [],
+    limited,
+    new Date(day + "T09:45"),
+  );
+  assert.equal(result.next().value.start, at("10:00"));
+  const fragmented = Array.from({ length: 14 }, (_, i) => {
+    const h = String(8 + i).padStart(2, "0");
+    const m = String(45 - i).padStart(2, "0");
+    return event(h + ":" + m, h + ":" + String(Number(m) + 1));
+  });
+  assert.ok(
+    plan.suggestSlot(task, day, [], fragmented, new Date(day + "T21:02")).next()
+      .value,
+  );
+});
+test("A two-hour block including a break must start by 13:30 for a 15:30 deadline", () => {
+  const settings = { work: 60, short: 5, long: 15 };
+  const draft = { ...task, estimated_minutes: 115, deadline: due("15:30") };
+  const slot = { day, start: at("13:30"), end: at("15:30") };
+  const events = [event("12:45", "13:30")];
+  assert.equal(
+    plan.isSlotAvailable(slot, draft, [], events, now, settings),
+    true,
+  );
+  assert.ok(
+    [...plan.suggestSlot(draft, day, [], events, now, settings)].some(
+      (s) => s.start === slot.start,
+    ),
+  );
+  const late = { day, start: at("13:31"), end: at("15:31") };
+  assert.equal(
+    plan.isSlotAvailable(late, draft, [], events, now, settings),
+    false,
+  );
+  assert.throws(() =>
+    scheduling.confirmManualSlot([draft], draft, late, events, settings),
+  );
+  assert.throws(
+    () =>
+      scheduling.placeTask([draft], draft.id, day, "13:31", events, settings),
+    /срока/,
+  );
+  const [booked] = scheduling.confirmManualSlot(
+    [draft],
+    draft,
+    slot,
+    events,
+    settings,
+  );
+  assert.equal(Date.parse(booked.schedule_blocks[0].ends_at), at("15:30"));
+  assert.throws(() =>
+    scheduling.confirmManualSlot(
+      [draft],
+      draft,
+      slot,
+      [...events, event("14:00", "14:01")],
+      settings,
+    ),
+  );
+  assert.throws(() =>
+    scheduling.confirmManualSlot([draft], draft, slot, events, {
+      ...settings,
+      short: 10,
+    }),
+  );
+});
+test("Completed tasks remain in history but do not reserve time or add daily load", () => {
+  const [booked] = scheduling.placeTask([task], task.id, day, "08:00", []);
+  const done = { ...booked, id: "done", completed: true };
+  const large = {
+    ...done,
+    id: "large",
+    estimated_minutes: 480,
+    schedule_blocks: [],
+  };
+  const draft = { ...task, deadline: due("08:25") };
+  const current = [done, large, draft];
+  assert.equal(
+    plan.suggestSlot(draft, day, current, [], now).next().value?.start,
+    at("08:00"),
+  );
+  assert.equal(
+    scheduling.manualGaps(draft, day, current, [])[0].end,
+    at("08:25"),
+  );
+  scheduling.assertFree(at("08:00"), at("08:25"), current, []);
+  scheduling.assertEventFree(event("08:00", "08:25"), current, []);
+  const placed = scheduling.placeTask(current, draft.id, day, "08:00", []);
+  assert.deepEqual(placed[0], done);
+  assert.deepEqual(
+    placed[2].schedule_blocks[0].starts_at,
+    done.schedule_blocks[0].starts_at,
+  );
+});
 test("Meals must fit continuously in their windows, and rest must fit separately", () => {
   for (const [from, to] of [
     ["08:20", "09:40"],
@@ -248,7 +360,7 @@ test("Meals must fit continuously in their windows, and rest must fit separately
     .next().value;
   assert.equal(booking.start, at("15:31"));
   assert.equal(
-    plan.suggestSlot(task, day, [], [], new Date(day + "T21:15")).next().done,
+    plan.suggestSlot(task, day, [], [], new Date(day + "T21:36")).next().done,
     true,
   );
 });

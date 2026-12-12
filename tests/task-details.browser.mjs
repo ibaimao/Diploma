@@ -217,15 +217,22 @@ try {
     await input("title").fill(title);
     await input("note").fill(note + "!");
     await button("Изменить дату выполнения вручную").click();
-    const selectDay = (day) =>
-      page.locator(`.calendar-paper [data-date="${day}"]`).last().click();
-    await selectDay("2026-12-09");
+    const unplaced = page.locator(".unplaced-task");
+    const restore = button("Вернуть прежнее размещение");
+    await restore.waitFor();
+    assert.equal((await savedTasks())[0].planned_date, null);
+    assert.equal(await page.locator(".placement-banner").count(), 0);
+    await unplaced.dragTo(
+      page.locator('td.fc-daygrid-day[data-date="2026-12-09"]'),
+    );
     await input("start").fill("12:15");
     await button("Разместить").click();
     let [task] = await savedTasks();
     assert.equal(task.schedule_blocks[0].starts_at, "2026-12-09T12:15:00.000Z");
     assert.equal(task.note, note + "!");
-    await page.locator(".fc-dayGridWeek-view .placed-task").waitFor();
+    assert.equal(task.previous_placement,undefined);
+    await button("Закрыть расписание дня").click();
+    assert.equal(await restore.count(),0);
     await page
       .locator(".fc-event-title")
       .filter({ hasText: title })

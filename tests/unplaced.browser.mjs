@@ -101,7 +101,7 @@ try {
     const close = button("Закрыть расписание дня", schedule);
     const measure = () =>
       grid.evaluate((el) => {
-        const buttons = [...el.children];
+        const buttons = [...el.querySelectorAll(".unplaced-task")];
         const boxes = buttons.map((button) => button.getBoundingClientRect());
         const rect = el.getBoundingClientRect();
         return {
@@ -156,21 +156,41 @@ try {
 
     await dragToDay(1);
     const start = schedule.getByLabel("Время начала");
-    await start.waitFor();
-    assert.deepEqual(
-      await schedule.locator(".free-gaps button").allTextContents(),
-      ["00:00 – 08:00", "09:30 – 11:00", "11:01 – 14:00"],
-    );
-    await schedule.getByText("08:00 – 09:30 · Лекция").waitFor();
-    await start.fill("07:00");
-    await button("Разместить", schedule).click();
-    await schedule.getByRole("alert").filter({ hasText: "занято" }).waitFor();
+    const free = schedule.locator(".placement-gap");
+    await free.first().waitFor();
+    assert.equal(await start.count(), 0);
+    assert.deepEqual(await free.locator("span:last-child").allTextContents(), [
+      "00:00 – 08:00",
+      "09:30 – 11:00",
+      "11:01 – 14:00",
+    ]);
+    const ghost = schedule.locator(".moving-task");
+    const intro = schedule.locator(".placement-intro");
+    await intro.hover({ position: { x: 6, y: 5 } });
+    const one = await ghost.boundingBox();
+    await intro.hover({ position: { x: 52, y: 5 } });
+    assert.ok((await ghost.boundingBox()).x > one.x);
+    await free.nth(1).hover();
+    assert.ok(await ghost.isHidden());
+    assert.ok(await free.nth(1).getByText("Задача 1").isVisible());
+    await page.screenshot({ path: "work/drop-hover-" + width + ".png" });
+    await free.nth(1).click();
+    assert.equal(await start.getAttribute("min"), "09:30");
+    assert.equal(await start.getAttribute("max"), "09:35");
+    await start.fill("09:36");
+    assert.ok(await button("Разместить", schedule).isDisabled());
+    await start.fill("09:35");
+    await schedule.getByText("Окончание в 11:00").waitFor();
+    await free.last().click();
+    assert.equal(await start.getAttribute("min"), "11:01");
+    assert.equal(await start.getAttribute("max"), "12:35");
     await start.fill("13:00");
-    await button("Разместить", schedule).click();
-    await schedule.getByRole("alert").filter({ hasText: "срока" }).waitFor();
+    assert.ok(await button("Разместить", schedule).isDisabled());
     await close.click();
     assert.deepEqual((await saved())[1], tasks[1]);
     await dragToDay(1);
+    await free.first().click();
+    assert.equal(await start.getAttribute("max"), "06:35");
     await start.fill("05:55");
     await page.screenshot({ path: "work/drop-time-" + width + ".png" });
     await button("Разместить", schedule).click();
@@ -220,6 +240,18 @@ try {
         }),
       ),
     );
+    const styles = await options.locator("small").evaluateAll((nodes) =>
+      nodes.map((el) => {
+        const css = getComputedStyle(el);
+        return [
+          css.fontFamily,
+          css.fontSize,
+          css.fontStyle,
+          css.fontWeight,
+        ].join("|");
+      }),
+    );
+    assert.equal(new Set(styles).size, 1);
     await page.screenshot({ path: "work/unplaced-options-" + width + ".png" });
     await button("Разместить", options.first()).click();
     await page.locator(".placed-task").waitFor();

@@ -1,7 +1,8 @@
 import type { Task } from "../tasks/types";
 import { deadlineAt, exactDeadline, isLocalDate } from "../tasks/taskDates";
 import { calendarMinutes, defaults, type Durations } from "../timer/pomodoro";
-import { localDay } from "../../shared/time";
+import { localDay, localDateTime } from "../../shared/time";
+import type { Slot } from "./smartPlanning";
 
 export interface FixedEvent {
   id: string;
@@ -82,7 +83,7 @@ export function eventInterval(event: FixedEvent, day: string) {
   };
 }
 const overlaps = (a: number, b: number, c: number, d: number) => a < d && c < b;
-export const deadlineLimit = (task: Task) =>
+export const deadlineLimit = (task: Pick<Task, "deadline">) =>
   task.deadline
     ? deadlineAt(task.deadline) + (task.deadline.kind === "date" ? 1 : 0)
     : Infinity;
@@ -125,7 +126,7 @@ export function manualGaps(
   tomorrow.setDate(tomorrow.getDate() + 1);
   const end = Math.min(+tomorrow, deadlineLimit(task));
   const busy = tasks
-    .filter((item) => item.id !== task.id)
+    .filter((item) => item.id !== task.id && !item.completed)
     .flatMap(taskIntervals);
   for (const event of events) {
     const interval = eventInterval(event, day);
@@ -143,6 +144,38 @@ export function manualGaps(
     .filter((gap) => gap.end - gap.start >= length);
 }
 
+// Re-read the same constraints at confirmation, including the current break lengths.
+export function confirmManualSlot(
+  tasks: Task[],
+  task: Task,
+  slot: Slot,
+  events: FixedEvent[],
+  settings: Durations = defaults,
+) {
+  const length =
+    calendarMinutes(task.estimated_minutes ?? 0, settings) * 60_000;
+  const fits = manualGaps(task, slot.day, tasks, events, settings).some(
+    (gap) => slot.start >= gap.start && slot.end <= gap.end,
+  );
+  if (
+    !fits ||
+    !length ||
+    slot.start % 60_000 ||
+    slot.end !== slot.start + length
+  )
+    throw new Error(
+      "Промежуток больше не подходит. Проверьте расписание и время начала.",
+    );
+  return placeTask(
+    tasks,
+    task.id,
+    slot.day,
+    localDateTime(new Date(slot.start)).slice(11),
+    events,
+    settings,
+  );
+}
+
 export function assertFree(
   start: number,
   end: number,
@@ -154,6 +187,7 @@ export function assertFree(
     tasks.some(
       (task) =>
         task.id !== excludeTask &&
+        !task.completed &&
         taskIntervals(task).some((block) =>
           overlaps(start, end, block.start, block.end),
         ),
@@ -176,6 +210,46 @@ export function assertFree(
     cursor.setDate(cursor.getDate() + 1);
   }
 }
+export function assertTaskTime(
+  task: Task,
+  tasks: Task[],
+  events: FixedEvent[],
+) {
+  for (const { start, end } of taskIntervals(task)) {
+    if ((task.planned_start ? start : end) > deadlineLimit(task))
+      throw new Error(
+        "Нельзя разместить задачу после срока выполнения: задача закончится позже установленного срока.",
+      );
+    assertFree(start, end, tasks, events, task.id);
+  }
+}
+
+export function restorePlacement(
+  tasks: Task[],
+  id: string,
+  events: FixedEvent[],
+) {
+  const task = tasks.find((item) => item.id === id);
+  const previous = task?.previous_placement;
+  if (!task || !previous || task.planned_date !== null)
+    throw new Error("Прежнее размещение уже изменилось.");
+  const restored = {
+    ...task,
+    planned_date: previous.planned_date,
+    planned_start: previous.planned_start,
+    day_tail_order: previous.day_tail_order,
+    schedule_blocks: previous.schedule_blocks,
+    previous_placement: undefined,
+  };
+  if (
+    restored.deadline &&
+    restored.planned_date > localDay(new Date(deadlineAt(restored.deadline)))
+  )
+    throw new Error("Прежняя дата позже срока выполнения.");
+  assertTaskTime(restored, tasks, events);
+  return tasks.map((item) => (item.id === id ? restored : item));
+}
+
 export function placeTask(
   tasks: Task[],
   id: string,
@@ -224,7 +298,7 @@ export function placeTask(
     throw new Error("Нельзя разместить задачу после срока выполнения");
   }
   const day_tail_order =
-    !time && !task.estimated_minutes && task.planned_date === null
+    !time && task.planned_date === null
       ? tasks.reduce(
           (last, item) =>
             item.planned_date === day
@@ -241,6 +315,7 @@ export function placeTask(
           planned_start,
           schedule_blocks,
           day_tail_order,
+          previous_placement: undefined,
         }
       : item,
   );
@@ -253,7 +328,8 @@ export function assertEventFree(
   validateEvent(event);
   if (!event.start || !event.end) return;
   // Task blocks are finite; check each occurrence they can overlap, including midnight crossings.
-  for (const task of tasks)
+  for (const task of tasks) {
+    if (task.completed) continue;
     for (const block of taskIntervals(task)) {
       const cursor = new Date(block.start);
       cursor.setHours(0, 0, 0, 0);
@@ -270,6 +346,7 @@ export function assertEventFree(
         cursor.setDate(cursor.getDate() + 1);
       }
     }
+  }
   for (const other of others) {
     if (
       other.start &&

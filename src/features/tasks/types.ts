@@ -10,6 +10,12 @@ export interface ScheduleBlock {
   starts_at: string;
   ends_at: string;
 }
+export interface SavedPlacement {
+  planned_date: string;
+  planned_start?: string;
+  day_tail_order?: number;
+  schedule_blocks: ScheduleBlock[];
+}
 export interface Task {
   id: string;
   title: string;
@@ -27,6 +33,7 @@ export interface Task {
   planned_start?: string;
   /** Untimed tasks appended by hand, in drop order within the day. */
   day_tail_order?: number;
+  previous_placement?: SavedPlacement;
   schedule_blocks: ScheduleBlock[];
 }
 export type TaskInput = Omit<
@@ -39,6 +46,7 @@ export type TaskInput = Omit<
   | "schedule_blocks"
   | "planned_start"
   | "day_tail_order"
+  | "previous_placement"
 >;
 
 // Archived reference fixture, never loaded into user storage.

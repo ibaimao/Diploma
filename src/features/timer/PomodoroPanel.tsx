@@ -246,16 +246,29 @@ export function PomodoroPanel({
           <div className="pom-footer">
             <div>
               Текущая задача
-              <button
-                aria-label={
-                  current
-                    ? `Выбрать задачу: ${current.title}`
-                    : "Выбрать задачу"
-                }
-                onClick={(e) => open("tasks", e.currentTarget)}
-              >
-                {current?.title ?? "Выбрать задачу"}
-              </button>
+              <div className="pom-current">
+                <button
+                  aria-label={
+                    current
+                      ? `Выбрать задачу: ${current.title}`
+                      : "Выбрать задачу"
+                  }
+                  onClick={(e) => open("tasks", e.currentTarget)}
+                >
+                  {current?.title ?? "Выбрать задачу"}
+                </button>
+                {current && (
+                  <button
+                    type="button"
+                    className="pom-detach"
+                    title="Отвязать задачу"
+                    aria-label="Отвязать задачу"
+                    onClick={() => timer.setTaskId(null)}
+                  >
+                    <X aria-hidden="true" size={18} />
+                  </button>
+                )}
+              </div>
             </div>
             <div>
               Раунд {timer.session.round} из 4

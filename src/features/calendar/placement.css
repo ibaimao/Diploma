@@ -152,7 +152,8 @@
   grid-column: 1 / -1;
 }
 .option-body small {
-  line-height: inherit;
+  font: normal 400 0.85rem / 1.25rem "Comic Sans MS", cursive;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .option-body .proposed {

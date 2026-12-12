@@ -87,10 +87,8 @@ export function feasibleDay(
   };
   const midnight = at(0),
     tomorrow = at(1440);
-  const earliest = Math.max(
-    at(limits.opens),
-    Math.ceil(+now / minute) * minute,
-  );
+  const open = at(limits.opens);
+  const earliest = Math.max(open, Math.ceil(+now / minute) * minute);
   const close = at(limits.closes);
   const duration =
     calendarMinutes(task.estimated_minutes ?? 0, settings) * minute;
@@ -102,7 +100,7 @@ export function feasibleDay(
 
   const occupied: Span[] = [];
   for (const other of tasks) {
-    if (other.id === task.id) continue;
+    if (other.id === task.id || other.completed) continue;
     occupied.push(...taskIntervals(other));
     if (
       other.planned_date === day &&
@@ -137,7 +135,9 @@ export function feasibleDay(
   if (load + duration / minute > limits.dailyMinutes)
     return { day, load, ranges, duration };
 
-  const gaps = freeGaps(earliest, close, busy);
+  // A meal or rest may have already happened, or span the current minute.
+  // Only the new task needs to start in the future.
+  const gaps = freeGaps(open, close, busy);
   const reversedGaps = [...gaps].reverse();
   const meals = limits.meals
     .map((meal) => ({
@@ -145,19 +145,41 @@ export function feasibleDay(
       end: at(meal.to),
       duration: meal.minutes * minute,
     }))
-    .filter((meal) => meal.end > +now);
+    .filter(
+      (meal) =>
+        meal.start >= +now ||
+        gaps.some(
+          (gap) =>
+            Math.min(gap.end, meal.end) - Math.max(gap.start, meal.start) >=
+            meal.duration,
+        ),
+    );
   const rest = {
-    start: earliest,
+    start: open,
     end: close,
     duration: limits.restMinutes * minute,
   };
+  const reservations = Array.from({ length: meals.length + 1 }, (_, i) => [
+    ...meals.slice(0, i),
+    rest,
+    ...meals.slice(i),
+  ]);
+  // Late today an already fragmented day may no longer contain a full
+  // rest hour even without this task. Never drop a still feasible break.
+  if (
+    +now > close - rest.duration &&
+    !reservations.some((jobs) => Number.isFinite(pack(jobs, gaps, open, false)))
+  )
+    reservations.push(meals);
 
   // Meals have chronologically ordered, disjoint windows. Try every position
   // for the independent rest and every split around the proposed work block.
-  for (let i = 0; i <= meals.length; i++) {
-    const jobs = [...meals.slice(0, i), rest, ...meals.slice(i)];
+  for (const jobs of reservations) {
     for (let split = 0; split <= jobs.length; split++) {
-      const before = pack(jobs.slice(0, split), gaps, earliest, false);
+      const before = Math.max(
+        earliest,
+        pack(jobs.slice(0, split), gaps, open, false),
+      );
       const after = pack(
         jobs.slice(split).reverse(),
         reversedGaps,

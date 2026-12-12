@@ -101,6 +101,7 @@ export function editTask(
   );
   const task = next.find((task) => task.id === id)!;
   if (previous.planned_date !== task.planned_date) delete task.day_tail_order;
+  if (task.planned_date) delete task.previous_placement;
   if (
     task.planned_date &&
     task.deadline &&
@@ -151,6 +152,21 @@ export function editTask(
   }
   return next;
 }
+export function unplaceTask(tasks: Task[], id: string, input: TaskInput) {
+  const task = tasks.find((item) => item.id === id);
+  if (!task?.planned_date)
+    throw new Error("Прежнее размещение уже изменилось.");
+  const previous = {
+    planned_date: task.planned_date,
+    planned_start: task.planned_start,
+    schedule_blocks: task.schedule_blocks,
+    day_tail_order: task.day_tail_order,
+  };
+  return editTask(tasks, id, { ...input, planned_date: null }).map((item) =>
+    item.id === id ? { ...item, previous_placement: previous } : item,
+  );
+}
+
 export function toggleTask(tasks: Task[], id: string): Task[] {
   const now = new Date();
   return tasks.map((task) =>

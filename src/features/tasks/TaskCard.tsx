@@ -34,29 +34,35 @@ export function TaskCard({
         >
           {task.title}
         </button>
-        {showIntervals && task.planned_start && (
-          <small className="scheduled-interval">{task.planned_start}</small>
-        )}
-        {showIntervals &&
-          task.schedule_blocks.map((block) => (
-            <small className="scheduled-interval" key={block.id}>
-              {clock.format(new Date(block.starts_at))} –{" "}
-              {clock.format(new Date(block.ends_at))}
-            </small>
-          ))}
       </h3>
-      {deadline && (
-        <span
-          className="task-schedule"
-          title={
-            exact?.toLocaleString("ru-RU") ??
-            `До конца ${deadline.kind === "date" ? deadline.date : ""}`
-          }
-        >
-          {exact
-            ? `до ${overdue ? exact.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) + " " : ""}${exact.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}`
-            : `до ${deadline.kind === "date" ? new Date(`${deadline.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : ""}`}
-        </span>
+      {(deadline ||
+        (showIntervals &&
+          (task.planned_start || task.schedule_blocks.length > 0))) && (
+        <div className="task-timing">
+          {showIntervals && task.planned_start && (
+            <small className="scheduled-interval">{task.planned_start}</small>
+          )}
+          {showIntervals &&
+            task.schedule_blocks.map((block) => (
+              <small className="scheduled-interval" key={block.id}>
+                {clock.format(new Date(block.starts_at))} –{" "}
+                {clock.format(new Date(block.ends_at))}
+              </small>
+            ))}
+          {deadline && (
+            <span
+              className="task-schedule"
+              title={
+                exact?.toLocaleString("ru-RU") ??
+                `До конца ${deadline.kind === "date" ? deadline.date : ""}`
+              }
+            >
+              {exact
+                ? `до ${overdue ? exact.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) + " " : ""}${exact.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}`
+                : `до ${deadline.kind === "date" ? new Date(`${deadline.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : ""}`}
+            </span>
+          )}
+        </div>
       )}
       <span className="sr-only">
         {task.estimated_minutes === null

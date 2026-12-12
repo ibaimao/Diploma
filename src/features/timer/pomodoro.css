@@ -171,6 +171,24 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.pom-current {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.pom-current button:first-child {
+  min-width: 0;
+}
+.pom-current .pom-detach {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: #fcf8ee;
+}
 .pom-rounds {
   display: flex;
   margin-top: 0.12em;

@@ -19,6 +19,38 @@ function record(value: unknown): Record<string, unknown> {
     throw new Error("Некорректная запись задачи.");
   return value as Record<string, unknown>;
 }
+function validatePlacement(task: Record<string, unknown>) {
+  if (
+    (task.day_tail_order !== undefined &&
+      (!Number.isSafeInteger(task.day_tail_order) ||
+        Number(task.day_tail_order) < 1)) ||
+    !Array.isArray(task.schedule_blocks)
+  )
+    throw new Error("Некорректное размещение задачи.");
+  if (task.planned_start !== undefined) {
+    if (
+      !isLocalDate(task.planned_date) ||
+      typeof task.planned_start !== "string" ||
+      task.schedule_blocks.length
+    )
+      throw new Error("Некорректное время начала задачи.");
+    exactDeadline(task.planned_date, task.planned_start);
+  }
+  const blockIds = new Set<string>();
+  for (const item of task.schedule_blocks) {
+    const block = record(item);
+    if (
+      typeof block.id !== "string" ||
+      !block.id ||
+      blockIds.has(block.id) ||
+      !isInstant(block.starts_at) ||
+      !isInstant(block.ends_at) ||
+      Date.parse(block.ends_at) <= Date.parse(block.starts_at)
+    )
+      throw new Error("Некорректный временной блок.");
+    blockIds.add(block.id);
+  }
+}
 function parseTasks(value: unknown): Task[] {
   if (!Array.isArray(value)) throw new Error("Некорректный список задач.");
   const ids = new Set<string>();
@@ -33,36 +65,16 @@ function parseTasks(value: unknown): Task[] {
       (task.completed_at !== undefined && !isInstant(task.completed_at)) ||
       typeof task.actual_minutes !== "number" ||
       !Number.isFinite(task.actual_minutes) ||
-      task.actual_minutes < 0 ||
-      (task.day_tail_order !== undefined &&
-        (!Number.isSafeInteger(task.day_tail_order) ||
-          Number(task.day_tail_order) < 1)) ||
-      !Array.isArray(task.schedule_blocks)
+      task.actual_minutes < 0
     )
       throw new Error("Некорректные данные задач.");
     validateInput(item as Task, (item as Task).title);
-    if (task.planned_start !== undefined) {
-      if (
-        !isLocalDate(task.planned_date) ||
-        typeof task.planned_start !== "string" ||
-        task.schedule_blocks.length
-      )
-        throw new Error("Некорректное время начала задачи.");
-      exactDeadline(task.planned_date, task.planned_start);
-    }
-    const blockIds = new Set<string>();
-    for (const item of task.schedule_blocks) {
-      const block = record(item);
-      if (
-        typeof block.id !== "string" ||
-        !block.id ||
-        blockIds.has(block.id) ||
-        !isInstant(block.starts_at) ||
-        !isInstant(block.ends_at) ||
-        Date.parse(block.ends_at) <= Date.parse(block.starts_at)
-      )
-        throw new Error("Некорректный временной блок.");
-      blockIds.add(block.id);
+    validatePlacement(task);
+    if (task.previous_placement !== undefined) {
+      const previous = record(task.previous_placement);
+      if (task.planned_date !== null || !isLocalDate(previous.planned_date))
+        throw new Error("Некорректное прежнее размещение задачи.");
+      validatePlacement(previous);
     }
     ids.add(task.id);
   }

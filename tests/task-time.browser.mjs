@@ -210,6 +210,19 @@ try {
   await btn("Сброс").click();
   await tick("Ровно", 610000);
   await tick("Низкий", 5000);
+  // Detaching preserves elapsed time and the independent timer keeps running.
+  await btn("Старт").click();
+  await skip(8000);
+  await btn("Отвязать задачу").click();
+  await tick("Низкий", 13000);
+  await btn("Пауза").waitFor();
+  await btn("Выбрать задачу").waitFor();
+  await skip(60000);
+  await btn("Пауза").click();
+  await tick("Низкий", 13000);
+  await btn("Сброс").click();
+  await btn("Выбрать задачу").click();
+  await btn("Низкий").click();
   // Completing in another tab stops the original timer at the confirmation timestamp.
   await btn("Старт").click();
   await skip(12000);
@@ -224,7 +237,7 @@ try {
   await btn("Старт").waitFor();
   const external = await getTask("Низкий");
   assert.equal(external.completed, true);
-  assert.equal(Math.round(external.actual_minutes * 60000), 17000);
+  assert.equal(Math.round(external.actual_minutes * 60000), 25000);
   await other.close();
   assert.deepEqual(errors, []);
   console.log(

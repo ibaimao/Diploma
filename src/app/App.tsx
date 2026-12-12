@@ -2,10 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Navigation } from "./Navigation";
 import type { Section } from "./Navigation";
 import { TasksPanel } from "../features/tasks/TasksPanel";
-import {
-  CalendarPanel,
-  type Placement,
-} from "../features/calendar/CalendarPanel";
+import { CalendarPanel } from "../features/calendar/CalendarPanel";
 import { useTasks } from "../features/tasks/useTasks";
 import { PomodoroPanel } from "../features/timer/PomodoroPanel";
 import { CompletionQuestion } from "../features/timer/CompletionQuestion";
@@ -15,7 +12,7 @@ import { FeaturePlaceholder } from "../shared/ui/FeaturePlaceholder";
 
 import { TaskDetails } from "../features/tasks/TaskDetails";
 import { AdvancedTaskEditor } from "../features/tasks/TaskEditor";
-import { editTask, deleteTask } from "../features/tasks/taskModel";
+import { editTask, deleteTask, unplaceTask } from "../features/tasks/taskModel";
 import type { Task, TaskInput } from "../features/tasks/types";
 import { usePlannerStorage } from "../shared/plannerStorage";
 import { placeTask, loadEvents } from "../features/calendar/scheduling";
@@ -29,9 +26,10 @@ import { localDay } from "../shared/time";
 
 export function App({ account }: { account?: ReactNode }) {
   const storage = usePlannerStorage();
-  const [reveal, setReveal] = useState<{ id: string; day: string } | null>(
-    null,
-  );
+  const [reveal, setReveal] = useState<{
+    id: string;
+    day: string | null;
+  } | null>(null);
   const taskStore = useTasks();
   const pomodoro = usePomodoro(taskStore);
   const [section, setSection] = useState<Section>("tasks");
@@ -39,11 +37,9 @@ export function App({ account }: { account?: ReactNode }) {
     id: string;
     edit: boolean;
   } | null>(null);
-  const [placement, setPlacement] = useState<Placement | null>(null);
   const task = taskStore.tasks.find((item) => item.id === selection?.id);
   function navigate(next: Section) {
     setSelection(null);
-    setPlacement(null);
     setReveal(null);
     setSection(next);
   }
@@ -91,7 +87,6 @@ export function App({ account }: { account?: ReactNode }) {
       );
     });
     setSelection(null);
-    setPlacement(null);
     setReveal({ id: draft.id, day: slot.day });
     setSection("calendar");
   }
@@ -131,8 +126,6 @@ export function App({ account }: { account?: ReactNode }) {
                 store={taskStore}
                 onReveal={setReveal}
                 reveal={reveal}
-                placement={placement}
-                setPlacement={setPlacement}
                 onOpen={open}
                 onToggle={pomodoro.toggleCompletion}
               />
@@ -166,7 +159,10 @@ export function App({ account }: { account?: ReactNode }) {
                   taskStore.change((current) => deleteTask(current, task.id))
                 }
                 onReschedule={(input) => {
-                  setPlacement({ id: task.id, draft: input, chooseDay: true });
+                  taskStore.changeOrThrow((current) =>
+                    unplaceTask(current, task.id, input),
+                  );
+                  setReveal({ id: task.id, day: null });
                   setSection("calendar");
                   return true;
                 }}

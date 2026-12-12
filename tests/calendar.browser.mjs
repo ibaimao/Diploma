@@ -70,8 +70,11 @@ const confirm = schedule.getByRole("button", {
 });
 await schedule.waitFor({ timeout: 5000 });
 assert.equal(await confirm.isDisabled(), true);
-await schedule.getByRole("button", { name: "00:00 – 24:00" }).click();
-assert.equal(await schedule.getByLabel("Время начала").inputValue(), "00:00");
+const emptyStart = schedule.getByLabel("Время начала");
+assert.equal(await emptyStart.inputValue(), "");
+assert.equal(await emptyStart.getAttribute("min"), "00:00");
+assert.equal(await emptyStart.getAttribute("max"), "21:30");
+assert.equal(await schedule.locator(".placement-gap").count(), 0);
 await schedule.getByRole("button", { name: "Отменить" }).click();
 await schedule.waitFor({ state: "detached" });
 await unplaced.dragTo(cell);
@@ -105,12 +108,12 @@ await page.locator("[name=title]").fill("Задача со временем");
 await page.getByRole("switch", { name: "Добавить время выполнения" }).check();
 await page.locator("[name=minutes]").fill("20");
 const editor = page.locator("dialog.task-dialog");
+// The previous task is complete. Its old time is free, even on save.
 await editor.getByLabel("Время начала").fill("10:30");
+assert.equal(await editor.getByText("10:30 – 10:50").count(), 0);
 await editor.getByRole("button", { name: "Сохранить" }).click();
-await editor.getByRole("alert").filter({ hasText: "занято" }).waitFor();
-await editor.getByLabel("Время начала").fill("12:30");
-await editor.getByRole("button", { name: "Сохранить" }).click();
-await schedule.getByText("12:30 – 12:50", { exact: true }).waitFor();
+await schedule.getByText("10:30 – 10:50", { exact: true }).waitFor();
+await schedule.getByText("10:00 – 12:30", { exact: true }).waitFor();
 await schedule
   .getByRole("button", { name: "Выполнено: Задача со временем" })
   .click();

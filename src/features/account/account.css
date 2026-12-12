@@ -83,8 +83,7 @@
 .account-popover [role="alert"] {
   color: #943e30;
 }
-.portrait-options,
-.planning-areas {
+.portrait-options {
   min-inline-size: 0;
   padding: 0;
   margin: 0;
@@ -123,30 +122,6 @@
 .portrait-options input:focus-visible + img {
   outline: 2px solid #405b69;
   outline-offset: 2px;
-}
-.planning-areas small {
-  display: block;
-  margin-top: 4px;
-}
-.planning-areas-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.planning-areas-options button {
-  min-height: 42px;
-  padding: 6px 11px;
-  border: 1px solid #a6bfd5;
-  border-radius: 999px;
-  color: #405b69;
-  background: #eef4fa;
-  font-size: 0.9375rem;
-}
-.planning-areas-options button[aria-pressed="true"] {
-  border-color: #8da17d;
-  color: #324b37;
-  background: #b4c9a3;
 }
 .account-menu {
   position: absolute;

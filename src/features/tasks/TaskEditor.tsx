@@ -155,6 +155,16 @@ function TaskEditor({
       : null;
   const deadlineDay =
     task?.deadline?.kind === "date" ? task.deadline.date : exact?.slice(0, 10);
+  const [dueDate, setDueDate] = useState(deadlineDay ?? "");
+  const [dueClock, setDueClock] = useState(exact?.slice(11, 16) ?? "");
+  const dueDay = mode === "quick" ? day : dueDate;
+  const dueTime = mode === "quick" || withTime;
+  const due =
+    !withDeadline || !dueDay || (dueTime && !dueClock)
+      ? undefined
+      : dueTime
+        ? Date.parse(dueDay + "T" + dueClock)
+        : new Date(dueDay + "T00:00").setHours(24, 0, 0, 0);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     dialog.current?.showModal();
@@ -380,7 +390,10 @@ function TaskEditor({
                 role="switch"
                 aria-label="Добавить время выполнения"
                 checked={withDuration}
-                onChange={(event) => setWithDuration(event.target.checked)}
+                onChange={(event) => {
+                  setWithDuration(event.target.checked);
+                  setEstimate(task?.estimated_minutes ?? 0);
+                }}
               />
               Добавить время выполнения
             </label>
@@ -454,7 +467,8 @@ function TaskEditor({
                         name="deadline_date"
                         type="date"
                         required
-                        defaultValue={deadlineDay ?? ""}
+                        defaultValue={dueDate}
+                        onChange={(event) => setDueDate(event.target.value)}
                       />
                     </label>
                     <label className="editor-toggle">
@@ -477,7 +491,8 @@ function TaskEditor({
                       type="time"
                       required
                       step="60"
-                      defaultValue={exact?.slice(11, 16) ?? ""}
+                      defaultValue={dueClock}
+                      onChange={(event) => setDueClock(event.target.value)}
                     />
                   </label>
                 )}
@@ -518,6 +533,8 @@ function TaskEditor({
                 onChange={setStart}
                 minutes={withDuration ? estimate : 0}
                 settings={settings}
+                deadline={due}
+                showPreview={!!task}
               />
             )}
             {planning && !fixedDay && (
@@ -580,6 +597,7 @@ function TaskEditor({
                     className="action-pill action-blue"
                     type="submit"
                     value="manual"
+                    formNoValidate
                   >
                     Изменить дату выполнения вручную
                   </button>
@@ -587,6 +605,7 @@ function TaskEditor({
                     className="action-pill action-blue"
                     type="submit"
                     value="assisted"
+                    formNoValidate
                   >
                     Помочь подобрать время
                   </button>

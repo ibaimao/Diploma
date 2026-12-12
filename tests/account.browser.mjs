@@ -40,14 +40,16 @@ try {
   const heading = (name) =>
     page.getByRole("heading", { name, exact: true }).waitFor();
   const screenLink = (name) => page.getByRole("link", { name, exact: true });
-  const selected = async (values) => {
-    for (const name of ["Учёба", "Работа", "Повседневная жизнь"]) {
-      assert.equal(
-        await button(name).getAttribute("aria-pressed"),
-        String(values.includes(name)),
-      );
-    }
-  };
+  async function areasHidden() {
+    assert.equal(
+      await page
+        .getByText(
+          /Сферы планирования|Можно выбрать несколько вариантов|Учёба|Работа|Повседневная жизнь/,
+        )
+        .count(),
+      0,
+    );
+  }
   async function centeredWithoutPlanner() {
     assert.equal(await page.locator(".pet-room, .navigation").count(), 0);
     assert.equal(await page.evaluate(() => window.plannerMounts), 0);
@@ -163,7 +165,7 @@ try {
   const first = await session();
   assert.equal(first.display_name, loginA);
   assert.equal(first.avatar, null);
-  await selected([]);
+  await areasHidden();
   await button("Заполнить позже").click();
   await logout();
   await signIn(loginA.toLowerCase(), password);
@@ -207,36 +209,26 @@ try {
   await page.getByRole("radio", { name: "Кот" }).check();
   await page.setViewportSize({ width: 390, height: 844 });
   await centeredWithoutPlanner();
-  const options = page
-    .getByRole("group", { name: "Сферы планирования" })
-    .getByRole("button");
-  const rows = () =>
-    options.evaluateAll(
-      (buttons) =>
-        new Set(buttons.map((button) => button.getBoundingClientRect().top))
-          .size,
-    );
-  assert.equal(await rows(), 1);
+  await areasHidden();
   await page.setViewportSize({ width: 320, height: 640 });
-  assert.equal(await rows(), 2);
-  await selected([]);
-  await button("Учёба").click();
-  await button("Работа").click();
-  await button("Повседневная жизнь").click();
-  await selected(["Учёба", "Работа", "Повседневная жизнь"]);
-  assert.equal(
-    await button("Учёба").evaluate(
-      (element) => getComputedStyle(element).backgroundColor,
-    ),
-    "rgb(180, 201, 163)",
-  );
-  await button("Работа").click();
-  await selected(["Учёба", "Повседневная жизнь"]);
+  await areasHidden();
   await button("Сохранить профиль").click();
   await button("Аккаунт").waitFor();
   const second = await session();
   assert.notEqual(second.id, first.id);
-  assert.deepEqual(second.planning_areas, ["study", "daily"]);
+  assert.deepEqual(second.planning_areas, []);
+  // Simulate a profile saved by the previous version of the planner.
+  assert.equal(
+    (
+      await call("profile", {
+        id: second.id,
+        name: second.display_name,
+        avatar: second.avatar,
+        planning_areas: ["study", "daily"],
+      })
+    ).status,
+    200,
+  );
   assert.equal(await button("Открыть: Личная задача Алисы").count(), 0);
   await logout();
   await signIn(loginB, password);
@@ -244,8 +236,11 @@ try {
   await menu();
   await button("Изменить профиль").click();
   await heading("Ваш профиль");
-  await selected(["Учёба", "Повседневная жизнь"]);
-  await button("Отмена").click();
+  await areasHidden();
+  await label("Имя").fill("Котик");
+  await button("Сохранить профиль").click();
+  await button("Аккаунт").waitFor();
+  assert.deepEqual((await session()).planning_areas, ["study", "daily"]);
   assert.equal(
     (
       await call("register", {
@@ -296,7 +291,7 @@ try {
   }
   await menu();
   await button("Изменить профиль").click();
-  await selected([]);
+  await areasHidden();
   await label("Имя").fill("Алиса Лиса");
   await button("Сохранить профиль").click();
   await button("Аккаунт").waitFor();

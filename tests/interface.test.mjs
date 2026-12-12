@@ -917,6 +917,72 @@ test("Untimed drops append in order, even after reload, without changing daily p
   assert.equal(moved[0].day_tail_order, undefined);
   assert.equal(model.sortForSchedule(moved)[0].id, last.id);
 });
+test("A temporary move round-trips the original time, metadata and working history across reloads", () => {
+  const day = "2027-06-07";
+  const repo = storage.createTaskRepository(window.localStorage);
+  for (const [estimate, start] of [
+    [null, "08:45"],
+    [75, "12:00"],
+    [75, null],
+  ]) {
+    const task = model.createTask(
+      input({
+        planned_date: day,
+        estimated_minutes: estimate,
+        note: "Глава 2",
+        priority: "high",
+      }),
+    );
+    task.actual_minutes = 13;
+    const [placed] = scheduling.placeTask([task], task.id, day, start, []);
+    const pending = model.unplaceTask([placed], task.id, {
+      ...placed,
+      category: "Практика",
+    });
+    repo.save(pending);
+    const [saved] = repo.load();
+    assert.equal(saved.planned_date, null);
+    assert.equal(saved.planned_start, undefined);
+    assert.deepEqual(saved.schedule_blocks, []);
+    assert.deepEqual(
+      saved.previous_placement.schedule_blocks,
+      placed.schedule_blocks,
+    );
+    if (start) {
+      const other = model.createTask(input({ planned_date: day }));
+      const busy = scheduling.placeTask(
+        [...repo.load(), other],
+        other.id,
+        day,
+        start,
+        [],
+      );
+      assert.throws(
+        () => scheduling.restorePlacement(busy, task.id, []),
+        /занято/,
+      );
+      assert.ok(busy[0].previous_placement);
+      const afterDeletion = model.deleteTask(busy, other.id);
+      assert.doesNotThrow(() =>
+        scheduling.restorePlacement(afterDeletion, task.id, []),
+      );
+    }
+    repo.save(scheduling.restorePlacement(repo.load(), task.id, []));
+    assert.deepEqual(
+      repo.load(),
+      JSON.parse(JSON.stringify([{ ...placed, category: "Практика" }])),
+    );
+    const moved = scheduling.placeTask(
+      pending,
+      task.id,
+      "2027-06-08",
+      start,
+      [],
+    );
+    assert.equal(moved[0].previous_placement, undefined);
+    assert.equal(moved[0].actual_minutes, 13);
+  }
+});
 test("Manual placement preserves estimates, deadline, category and completion; reload and both sections use the same storage", async () => {
   const today = time.localDay(new Date());
   const task = model.createTask(
