@@ -456,6 +456,7 @@ export function CalendarPanel({
               event,
               createTaskRepository(storage).load(),
               others,
+              eventEditor === "new" ? undefined : eventEditor.event.title,
             );
             saveEvents(storage, [...others, event]);
             reloadEvents();

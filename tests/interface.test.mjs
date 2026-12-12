@@ -35,6 +35,8 @@ before(async () => {
   ({ createRoot } = await import("react-dom/client"));
   // Load the real TSX modules without starting an HTTP or preview server.
   server = await createServer({
+    cacheDir: "node_modules/.vite-test-interface",
+    optimizeDeps: { noDiscovery: true },
     server: { middlewareMode: true, hmr: false, watch: null },
   });
   ({ App } = await server.ssrLoadModule("/src/app/App.tsx"));
@@ -128,20 +130,17 @@ for (const label of [
   "Задания за монетки",
   "Магазин предметов",
 ]) {
-  test(`${label}: existing navigation opens a placeholder and can return to the task list`, async () => {
+  test(`${label}: navigation shows the game balance only on game screens`, async () => {
     const button = getNavigationButton(label);
     await act(() => button.click());
     assert.equal(button.getAttribute("aria-current"), "page");
     assert.equal(container.querySelector(".workspace h1").textContent, label);
-    assert.match(
-      container
-        .querySelector(".feature-placeholder")
-        .getAttribute("aria-label"),
-      /пока не реализован/,
-    );
+    assert.ok(container.querySelector(".coin-balance"));
+    assert.equal(container.querySelector(".feature-placeholder"), null);
     assert.equal(container.querySelectorAll(".task-card").length, 0);
     assert.ok(container.querySelector(".pet-room"));
     await act(() => getNavigationButton("Задачи на день").click());
+    assert.equal(container.querySelector(".coin-balance"), null);
     assert.equal(container.querySelectorAll(".task-card").length, 0);
   });
 }
@@ -1384,4 +1383,22 @@ test("A skipped weekly date survives reload and corrupt exceptions fail without 
   for (const excludedDates of [1, [undefined], ["2027-02-31"]])
     assert.throws(() => scheduling.saveEvents(store, [{...event, excludedDates}]));
   assert.deepEqual(scheduling.loadEvents(store), remaining);
+});
+
+test("Events share the 120-grapheme task title limit on save, including pasted emoji", () => {
+  const event = {
+    id: "event",
+    date: today(),
+    start: "",
+    end: "",
+    weekly: false,
+    title: "🐈‍⬛".repeat(120),
+  };
+  const store = window.localStorage;
+  scheduling.saveEvents(store, [event]);
+  assert.throws(
+    () => scheduling.saveEvents(store, [{ ...event, title: event.title + "Я" }]),
+    /120/,
+  );
+  assert.deepEqual(scheduling.loadEvents(store), [event]);
 });

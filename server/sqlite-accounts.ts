@@ -1,3 +1,4 @@
+import { initGame, localGame } from "./sqlite-game.ts";
 import {
   createHash,
   randomBytes,
@@ -86,6 +87,7 @@ export function openLocalAccounts(file: string) {
   `);
   try {
     migratePlanningAreas(db);
+    initGame(db);
   } catch (error) {
     db.close();
     throw error;
@@ -133,10 +135,11 @@ export function openLocalAccounts(file: string) {
       setSession(headers, "", 0);
       return {};
     }
-    if (action === "profile") {
+    if (action === "profile" || action === "game") {
       const current = profile();
       if (!current) throw new AccountError(401, "Войдите ещё раз.");
       const id = String(current.id);
+      if (action === "game") return localGame(db, id, body.values, now);
       const { display_name, avatar, planning_areas } = profileFields(body, id);
       return {
         profile: readProfile(

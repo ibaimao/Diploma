@@ -1,3 +1,5 @@
+import { LimitedTextField } from "../../shared/ui/LimitedTextField";
+import { titleLimit } from "../../shared/textLimits";
 import { useEffect, useRef, useState } from "react";
 import type { FixedEvent } from "./scheduling";
 
@@ -152,10 +154,12 @@ export function EventEditor({
         }}
       >
         <h2>{event ? "Редактировать событие" : "Новое событие"}</h2>
-        <label>
-          Название
-          <input name="title" required defaultValue={event?.title} autoFocus />
-        </label>
+        <LimitedTextField
+          name="title"
+          label="Название"
+          value={event?.title ?? ""}
+          limit={titleLimit}
+        />
         <label>
           Дата
           <input

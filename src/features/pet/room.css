@@ -1,0 +1,28 @@
+.room-viewport {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  background: linear-gradient(to bottom, #f3d9bd 68%, #e1b78b 68%);
+}
+.room-scene {
+  position: absolute;
+  left: 50%;
+  top: 68%;
+  transform: translate(-50%, -68%);
+  width: min(100cqw, 76cqh);
+  aspect-ratio: 958/1282;
+}
+.pet-outfit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .room-scene {
+    width: min(100cqw, calc(100cqh * 958 / 1282));
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+}

@@ -1,3 +1,5 @@
+import { startClock } from "./workClock";
+import type { TimerReport } from "../../shared/game";
 import { usePlannerStorage } from "../../shared/plannerStorage";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
@@ -16,7 +18,10 @@ import { toggleTask } from "../tasks/taskModel";
 import workSound from "./sounds/work.mp3";
 import restSound from "./sounds/rest.mp3";
 
-export function usePomodoro(store: ReturnType<typeof useTasks>) {
+export function usePomodoro(
+  store: ReturnType<typeof useTasks>,
+  report?: (sample: TimerReport) => void,
+) {
   const storage = usePlannerStorage();
   const [minutes, setMinutes] = useState(() => readDurations(storage));
   const [session, setSession] = useState(() => freshSession(minutes));
@@ -35,7 +40,14 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
       /* Allow silent timers. */
     });
   }
-  function update(next: Session) {
+  const clock = useRef<ReturnType<typeof startClock> | null>(null);
+  function update(next: Session, at = Date.now(), restart = false) {
+    if (clock.current) {
+      clock.current(at, !restart && next.endsAt !== null, minutes);
+      if (!next.started || restart) clock.current = null;
+    }
+    if (!clock.current && report && next.endsAt !== null)
+      clock.current = startClock(at, minutes, report);
     latest.current = next;
     setSession(next);
   }
@@ -90,17 +102,25 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
     const next = advance(current, minutes, end);
     if (boundary !== null) {
       since.current = null;
-      update({ ...next, endsAt: null });
+      update({ ...next, endsAt: null }, end);
       setReviewing(true);
     } else {
-      update(next);
+      update(next, end);
       playCue(next.phase);
     }
     return true;
   }
   const onClock = useEffectEvent(() => sync(Date.now()));
+  function pulse() {
+    const now = Date.now();
+    const current = latest.current;
+    if (current.endsAt !== null && sync(now) && current === latest.current)
+      clock.current?.(now, true, minutes);
+  }
+  const heartbeat = useEffectEvent(pulse);
   const checkpoint = useEffectEvent(() => {
     const now = Date.now();
+    pulse();
     if (sync(now)) record(now);
   });
   // Account changes unmount the planner while the browser stays open.
@@ -112,11 +132,13 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
     const onVisibility = () => (document.hidden ? onHide() : tick());
     const wait = Math.max(1, session.endsAt - Date.now());
     const interval = window.setInterval(tick, wait);
+    const checkpoints = window.setInterval(heartbeat, 15000);
     window.addEventListener("focus", tick);
     window.addEventListener("pagehide", onHide);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.clearInterval(interval);
+      window.clearInterval(checkpoints);
       window.removeEventListener("focus", tick);
       window.removeEventListener("pagehide", onHide);
       document.removeEventListener("visibilitychange", onVisibility);
@@ -144,11 +166,17 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
     if (wasRunning) {
       if (current.endsAt === null || !record(now)) return;
       since.current = null;
-      update({ ...current, remaining: current.endsAt - now, endsAt: null });
+      update(
+        { ...current, remaining: current.endsAt - now, endsAt: null },
+        now,
+      );
     } else {
       since.current = taskId ? now : null;
       if (!current.started) playCue(current.phase);
-      update({ ...current, started: true, endsAt: now + current.remaining });
+      update(
+        { ...current, started: true, endsAt: now + current.remaining },
+        now,
+      );
     }
   }
   function selectTask(id: string | null, restart = false) {
@@ -159,7 +187,11 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
     if (restart) {
       const fresh = freshSession(minutes);
       playCue("work");
-      update({ ...fresh, started: true, endsAt: now + fresh.duration });
+      update(
+        { ...fresh, started: true, endsAt: now + fresh.duration },
+        now,
+        true,
+      );
     }
     since.current = id && latest.current.endsAt !== null ? now : null;
   }
@@ -187,7 +219,7 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
     const now = Date.now();
     setReviewing(false);
     since.current = now;
-    update({ ...current, endsAt: now + current.remaining });
+    update({ ...current, endsAt: now + current.remaining }, now);
     playCue(current.phase);
   }
   function saveMinutes(next: Durations) {
@@ -195,10 +227,12 @@ export function usePomodoro(store: ReturnType<typeof useTasks>) {
       throw new Error("Не удалось сохранить время задачи.");
     storage.setItem(settingsKey, JSON.stringify(next));
     if (!latest.current.started) update(freshSession(next));
+    clock.current?.(Date.now(), latest.current.endsAt !== null, next);
     setMinutes(next);
   }
   return {
     session,
+    pulse,
     minutes,
     taskId,
     reviewTask: reviewing ? selected : null,

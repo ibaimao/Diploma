@@ -1,3 +1,5 @@
+import { textCharacters, titleLimit } from "../../shared/textLimits";
+export { textCharacters, titleLimit };
 import type { Task, TaskColor, TaskInput, TaskPriority } from "./types";
 import { defaults, type Durations } from "../timer/pomodoro";
 import {
@@ -16,11 +18,6 @@ export const priorityColors: Record<TaskPriority, TaskColor> = {
 };
 export const categoryLimit = 40;
 export const noteLimit = 1000;
-export const titleLimit = 120;
-const segmenter = new Intl.Segmenter("ru", { granularity: "grapheme" });
-export function textCharacters(value: string) {
-  return Array.from(segmenter.segment(value), (part) => part.segment);
-}
 export const priorityLabels = {
   high: "Высокий",
   medium: "Средний",

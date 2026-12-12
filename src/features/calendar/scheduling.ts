@@ -1,3 +1,4 @@
+import { textCharacters, titleLimit } from "../../shared/textLimits";
 import type { Task } from "../tasks/types";
 import { deadlineAt, exactDeadline, isLocalDate } from "../tasks/taskDates";
 import { calendarMinutes, defaults, type Durations } from "../timer/pomodoro";
@@ -15,7 +16,7 @@ export interface FixedEvent {
   excludedDates?: string[];
 }
 export const EVENTS_KEY = "study-planner.events.v1";
-export function validateEvent(event: FixedEvent) {
+export function validateEvent(event: FixedEvent, existingTitle?: string) {
   if (
     !event.id ||
     !event.title.trim() ||
@@ -30,6 +31,13 @@ export function validateEvent(event: FixedEvent) {
     typeof event.end !== "string"
   )
     throw new Error("Проверьте название и дату события.");
+  if (
+    event.title !== existingTitle &&
+    textCharacters(event.title).length > titleLimit
+  )
+    throw new Error(
+      `Название события должно содержать не более ${titleLimit} символов.`,
+    );
   if (event.start) exactDeadline(event.date, event.start);
   if (event.end) exactDeadline(event.date, event.end);
   if (event.start && event.end && event.end <= event.start)
@@ -43,17 +51,21 @@ export function loadEvents(storage: Pick<Storage, "getItem">): FixedEvent[] {
     throw new Error("Не удалось прочитать события. Данные не изменены.");
   const ids = new Set();
   for (const event of data.events) {
-    validateEvent(event);
+    validateEvent(event, event.title);
     if (ids.has(event.id)) throw new Error("Повтор ID события.");
     ids.add(event.id);
   }
   return data.events;
 }
 export function saveEvents(
-  storage: Pick<Storage, "setItem">,
+  storage: Pick<Storage, "setItem" | "getItem">,
   events: FixedEvent[],
 ) {
-  events.forEach(validateEvent);
+  // Older calendars can contain longer titles. Preserve these when editing other events.
+  const stored = new Map(
+    loadEvents(storage).map((event) => [event.id, event.title]),
+  );
+  for (const event of events) validateEvent(event, stored.get(event.id));
   storage.setItem(EVENTS_KEY, JSON.stringify({ version: 1, events }));
 }
 export function occursOn(event: FixedEvent, day: string) {
@@ -369,8 +381,9 @@ export function assertEventFree(
   event: FixedEvent,
   tasks: Task[],
   others: FixedEvent[],
+  existingTitle?: string,
 ) {
-  validateEvent(event);
+  validateEvent(event, existingTitle);
   if (!event.start || !event.end) return;
   // Task blocks are finite; check each occurrence they can overlap, including midnight crossings.
   for (const task of tasks) {

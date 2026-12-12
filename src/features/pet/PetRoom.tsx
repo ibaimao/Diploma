@@ -1,12 +1,13 @@
+import type { Item } from "../../shared/game";
 import { useLocalNow } from "../../shared/time";
 import { RoomIllustration } from "./RoomIllustration";
 
 /** The illustration stays independent of the future Blender / GLB renderer. */
-export function PetRoomPlaceholder() {
+export function PetRoom({ items }: { items: Item[] }) {
   const now = useLocalNow();
   return (
     <aside className="pet-room" aria-label="Комната питомца">
-      <RoomIllustration />
+      <RoomIllustration items={items} />
       <div className="room-date" aria-label={now.toLocaleString("ru-RU")}>
         <span>
           {now

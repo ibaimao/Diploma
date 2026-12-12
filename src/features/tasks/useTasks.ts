@@ -5,7 +5,7 @@ import type { Task } from "./types";
 import { createTaskRepository, TASKS_KEY } from "./taskStorage";
 
 // Save first: an unavailable/full storage must never look like a successful change.
-export function useTasks() {
+export function useTasks(onCreated?: (id: string) => void) {
   const storage = usePlannerStorage();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [error, setError] = useState("");
@@ -32,13 +32,16 @@ export function useTasks() {
   }, [reload, storage]);
   function changeOrThrow(update: (current: Task[]) => Task[]): true {
     const repository = createTaskRepository(storage);
-    const next = update(repository.load());
+    const current = repository.load();
+    const knownIds = new Set(current.map((task) => task.id));
+    const next = update(current);
     const events = loadEvents(storage);
     for (const task of next) {
       if (task.completed) continue;
       assertTaskTime(task, next, events);
     }
     repository.save(next);
+    for (const task of next) if (!knownIds.has(task.id)) onCreated?.(task.id);
     setTasks(next);
     setError("");
     return true;

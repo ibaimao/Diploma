@@ -7,8 +7,10 @@ import { useTasks } from "../features/tasks/useTasks";
 import { PomodoroPanel } from "../features/timer/PomodoroPanel";
 import { CompletionQuestion } from "../features/timer/CompletionQuestion";
 import { usePomodoro } from "../features/timer/usePomodoro";
-import { PetRoomPlaceholder } from "../features/pet/PetRoomPlaceholder";
-import { FeaturePlaceholder } from "../shared/ui/FeaturePlaceholder";
+import { PetRoom } from "../features/pet/PetRoom";
+import { GamePanel } from "../features/game/GamePanel";
+import { useGame } from "../features/game/useGame";
+import type { Item } from "../shared/game";
 
 import { TaskDetails } from "../features/tasks/TaskDetails";
 import { AdvancedTaskEditor } from "../features/tasks/TaskEditor";
@@ -24,15 +26,30 @@ import {
 import { readDurations } from "../features/timer/pomodoro";
 import { localDay } from "../shared/time";
 
-export function App({ account }: { account?: ReactNode }) {
+export function App({
+  account,
+  accountId,
+}: {
+  account?: (beforeLogout: () => Promise<void>) => ReactNode;
+  accountId?: string;
+}) {
   const storage = usePlannerStorage();
   const [reveal, setReveal] = useState<{
     id: string;
     day: string | null;
   } | null>(null);
-  const taskStore = useTasks();
-  const pomodoro = usePomodoro(taskStore);
   const [section, setSection] = useState<Section>("tasks");
+  const [preview, tryOn] = useState<Item | null>(null);
+  const game = useGame(accountId, section === "shop" || section === "rewards");
+  const taskStore = useTasks(game.created);
+  const pomodoro = usePomodoro(taskStore, accountId ? game.report : undefined);
+  const outfit =
+    game.view?.items.filter(
+      (item) =>
+        (preview?.category === item.category
+          ? preview.id
+          : game.view?.equipped[item.category]) === item.id,
+    ) ?? [];
   const [selection, setSelection] = useState<{
     id: string;
     edit: boolean;
@@ -41,6 +58,8 @@ export function App({ account }: { account?: ReactNode }) {
   function navigate(next: Section) {
     setSelection(null);
     setReveal(null);
+    tryOn(null);
+    if (next === "shop" || next === "rewards") pomodoro.pulse();
     setSection(next);
   }
   const open = (item: Task) => setSelection({ id: item.id, edit: false });
@@ -105,7 +124,10 @@ export function App({ account }: { account?: ReactNode }) {
           планировать задачи. В комнате показана иллюстрация кота. Таймер
           Pomodoro помогает чередовать работу и перерывы.
         </p>
-        {account}
+        {account?.(() => {
+          pomodoro.pulse();
+          return game.flush();
+        })}
         <Navigation active={section} onSelect={navigate} />
         <div id="main-content" className="workspace" tabIndex={-1}>
           <div
@@ -133,16 +155,12 @@ export function App({ account }: { account?: ReactNode }) {
             {section === "timer" && (
               <PomodoroPanel tasks={taskStore.tasks} timer={pomodoro} />
             )}
-            {section === "rewards" && (
-              <FeaturePlaceholder
-                title="Задания за монетки"
-                description="Раздел пока не реализован. Заданий за монетки и наград пока нет."
-              />
-            )}
-            {section === "shop" && (
-              <FeaturePlaceholder
-                title="Магазин предметов"
-                description="Раздел пока не реализован. Покупки и платежи недоступны."
+            {(section === "shop" || section === "rewards") && (
+              <GamePanel
+                section={section}
+                game={game}
+                preview={preview}
+                tryOn={tryOn}
               />
             )}
           </div>
@@ -194,7 +212,7 @@ export function App({ account }: { account?: ReactNode }) {
             }
           />
         )}
-        <PetRoomPlaceholder />
+        <PetRoom items={outfit} />
       </main>
     </div>
   );

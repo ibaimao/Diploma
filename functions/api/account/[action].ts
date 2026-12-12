@@ -1,3 +1,4 @@
+import { cloudGame } from "../../../server/supabase-game.ts";
 import {
   createClient,
   type AuthError,
@@ -171,6 +172,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
       return {};
     }
     case "session":
+    case "game":
     case "profile": {
       const getProfile = async (jwt: string) => {
         // Always provide the user's token here: profile access goes through PostgREST RLS.
@@ -186,6 +188,25 @@ async function account({ request, params, env }: Context, headers: Headers) {
           };
         }
         const owner = verified.data.user.id;
+        if (action === "game") {
+          // A refresh may have attached a user token to client. Keep these RPCs server-only.
+          const service = createClient(
+            env.SUPABASE_URL,
+            env.SUPABASE_SECRET_KEY,
+            {
+              auth: {
+                persistSession: false,
+                autoRefreshToken: false,
+                detectSessionInUrl: false,
+              },
+            },
+          );
+          return {
+            status: 200,
+            data: await cloudGame(service, owner, body.values),
+            error: null,
+          };
+        }
         const scoped = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
           accessToken: async () => jwt,
         });
@@ -207,6 +228,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
         result = await getProfile(token);
       }
       if (result.error) throw result.error;
+      if (action === "game" && result.data) return result.data;
       return { profile: result.data };
     }
     default:

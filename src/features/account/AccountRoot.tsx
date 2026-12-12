@@ -92,13 +92,17 @@ export function AccountRoot() {
         <div inert={editing}>
           <App
             key={profile.id}
-            account={
+            accountId={profile.id}
+            account={(beforeLogout) => (
               <AccountMenu
                 profile={profile}
                 edit={() => setEditing(true)}
-                logout={logout}
+                logout={async () => {
+                  await beforeLogout();
+                  await logout();
+                }}
               />
-            }
+            )}
           />
         </div>
         {editing && (

@@ -21,7 +21,11 @@ export function cookie(request: Request, name: string) {
 }
 
 export function validateRequest(request: Request, action: string) {
-  if (!["session", "profile", "register", "login", "logout"].includes(action))
+  if (
+    !["session", "game", "profile", "register", "login", "logout"].includes(
+      action,
+    )
+  )
     throw new AccountError(404, "Действие не найдено.");
   if (request.method !== (action === "session" ? "GET" : "POST"))
     throw new AccountError(405, "Метод недоступен.");

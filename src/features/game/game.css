@@ -1,0 +1,378 @@
+.game {
+  --cocoa: #76492d;
+  --leaf: #94aa5d;
+  --pale: #f6ecde;
+}
+.game .tasks-header {
+  gap: 6px;
+}
+.game .tasks-header h1 {
+  grid-template-columns: 0.65em 1fr 0.65em;
+  min-width: 0;
+}
+.game .tasks-header h1 span {
+  white-space: nowrap;
+}
+.coin-balance,
+.paw-coin,
+.quest-done,
+.quest-reward,
+.product-action,
+.shop-footer button,
+.shop-pages,
+.shop-categories button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.coin-balance {
+  flex: none;
+  gap: 0.35em;
+  padding: 0.35em 0.62em;
+  border-radius: 0.95em;
+  background: #fffaf0;
+  box-shadow: 0 0.2em 0.35em #8b705c2b;
+  color: var(--cocoa);
+  font-size: clamp(18px, 2.1cqw, 38px);
+  font-weight: 700;
+}
+.paw-coin,
+.quest-done {
+  flex: none;
+  border-radius: 50%;
+  width: 1.35em;
+  aspect-ratio: 1;
+  color: #f29f18;
+  border: 0.105em solid #ffc03e;
+  background: linear-gradient(145deg, #fff1ad, #ffda76);
+  box-shadow: inset 0 0 0 1px #fff1b1;
+}
+.paw-coin svg {
+  width: 75%;
+  height: 75%;
+  fill: currentColor;
+  stroke-width: 1.4;
+}
+.game-frame {
+  flex-direction: column;
+  color: var(--cocoa);
+  container-type: size;
+}
+.game-frame > p {
+  margin: auto;
+  font-size: clamp(16px, 3cqw, 25px);
+}
+.game-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  color: #a13929;
+  margin: 4px;
+  font-size: clamp(15px, 3cqw, 22px);
+}
+.game-error button,
+.shop-footer button,
+.product-action {
+  border: 0;
+  color: var(--cocoa);
+  background: #fff6e8;
+  border-radius: 2em;
+  padding: 0.32em 0.85em;
+  box-shadow: 0 3px 4px #a3816233;
+}
+.game-frame .tasks-paper {
+  padding: 1cqw 2.2cqw;
+  min-height: 0;
+}
+.quest-list h2 {
+  font-size: clamp(18px, 3.8cqw, 32px);
+  margin: 0.1em 0 0.45em 0.35em;
+  color: #547246;
+}
+.quest-list section + section {
+  margin-top: 4cqw;
+}
+.quest {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(20%, auto);
+  gap: 3cqw;
+  align-items: center;
+  min-height: clamp(80px, 17cqw, 142px);
+  padding: 2cqw 3.25cqw;
+  background: var(--pale);
+  border-radius: 3.7cqw;
+  font-size: clamp(15px, 3.25cqw, 27px);
+}
+.quest + .quest {
+  margin-top: 2.4cqw;
+}
+.quest-paw {
+  width: 1.7em;
+  height: 1.7em;
+  stroke-width: 1.8;
+}
+.quest h3 {
+  font-size: 1em;
+  line-height: 1.13;
+}
+.quest-progress {
+  display: flex;
+  gap: 0.8em;
+  align-items: center;
+  margin-top: 0.42em;
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+.quest-progress progress {
+  appearance: none;
+  width: 0;
+  flex: 1;
+  height: 0.86em;
+  border: 0;
+  border-radius: 2em;
+  background: #e9dfcf;
+  overflow: hidden;
+}
+.quest-progress progress::-webkit-progress-bar {
+  background: #e9dfcf;
+}
+.quest-progress progress::-webkit-progress-value {
+  border-radius: 2em;
+  background: var(--leaf);
+}
+.quest-progress progress::-moz-progress-bar {
+  border-radius: 2em;
+  background: var(--leaf);
+}
+.quest-reward {
+  gap: 0.36em;
+  font-size: 1.12em;
+  font-weight: 700;
+  justify-content: flex-start;
+  font-variant-numeric: tabular-nums;
+}
+.quest-reward .paw-coin {
+  outline: 0.14em solid #fffaf1;
+}
+.quest.is-complete {
+  background: #e6edd2;
+  color: #435d33;
+}
+.quest-done {
+  color: white;
+  background: #7d9d59;
+  border: 0;
+  box-shadow: none;
+}
+.quest-done svg {
+  width: 75%;
+  height: 75%;
+  stroke-width: 3;
+}
+.shop {
+  display: grid;
+  grid-template-rows: clamp(44px, min(13cqw, 14cqh), 96px) minmax(
+      202px,
+      1fr
+    ) auto;
+  gap: clamp(9px, 2.7cqh, 24px);
+}
+.shop-categories {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1.5cqw;
+  border-radius: 4cqw;
+  background: #f2e7d8;
+}
+.shop-categories button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--cocoa);
+  border-radius: 4cqw;
+  background: var(--pale);
+}
+.shop-categories button[aria-pressed="true"] {
+  color: #fffdf6;
+  background: var(--leaf);
+  box-shadow: 0 2px 3px #89694726;
+}
+.shop-categories svg {
+  width: 55%;
+  height: 65%;
+  stroke-width: 1.6;
+}
+.shop-categories svg[viewBox="0 0 42 42"] {
+  stroke-width: 2.3;
+}
+.products {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 2.2cqw, 20px);
+}
+.product {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  border-radius: 3.5cqw;
+  background: var(--pale);
+  padding: 1.4cqw 0 2cqw;
+}
+.product.trying {
+  box-shadow: inset 0 0 0 3px var(--leaf);
+}
+.product-preview {
+  border: 0;
+  background: none;
+  padding: 0 7% 3%;
+  width: 100%;
+  border-radius: 3.5cqw;
+  color: inherit;
+}
+.product-preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.product-preview svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 27cqw;
+}
+.product-action {
+  position: relative;
+  gap: 0.28em;
+  line-height: 1;
+  font-size: clamp(14px, 3.6cqw, 28px);
+  min-width: 66%;
+  min-height: clamp(32px, 7cqw, 52px);
+  padding: 0.22em 0.55em;
+  font-weight: 700;
+}
+.product-action .paw-coin {
+  width: 1.15em;
+}
+.product-action.selected,
+.shop-footer .end-preview {
+  background: #dce7c5;
+  color: #485d34;
+}
+.shop-footer,
+.shop-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  font-size: clamp(14px, 3.1cqw, 22px);
+}
+.shop-footer {
+  min-height: 1.9em;
+}
+@container (max-height:430px) {
+  .shop-footer:empty {
+    display: none;
+  }
+}
+.shop-footer button {
+  gap: 0.5em;
+  min-height: 34px;
+}
+.shop-footer svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+.shop-footer .shop-pages button {
+  padding: 0.2em 0.45em;
+  border-radius: 0.6em;
+}
+.shop button:disabled:not(.selected) {
+  opacity: 0.6;
+}
+.purchase-dialog {
+  color: #75472d;
+  text-align: center;
+  width: min(415px, 92vw);
+}
+.purchase-dialog h2 {
+  padding: 0;
+  font-size: clamp(19px, 4vw, 25px);
+  line-height: 1.25;
+}
+.purchase-dialog .editor-actions {
+  margin-top: 1.3em;
+  justify-content: center;
+}
+.purchase-dialog button {
+  min-width: 5.5em;
+}
+@media (hover: hover) {
+  .product-action:enabled:hover,
+  .shop-footer button:enabled:hover,
+  .shop-categories button[aria-pressed="false"]:hover {
+    background: #fffaf0;
+  }
+  .product-preview:hover svg {
+    transform: scale(1.035);
+  }
+}
+@media (max-width: 760px) {
+  .game .tasks-header h1 {
+    grid-template-columns: 0.65em 1fr 0.55em;
+  }
+  .coin-balance {
+    font-size: clamp(14px, 4.7cqw, 24px);
+    padding: 0.38em 0.55em;
+  }
+  .game-frame {
+    border-radius: 7vw;
+  }
+  .game-frame .tasks-paper {
+    padding: 1cqw 1.2cqw;
+  }
+}
+@container (max-width:440px) {
+  .quest {
+    gap: 2.4cqw;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 2.6cqw;
+  }
+  .quest-reward {
+    font-size: 1em;
+    gap: 0.23em;
+  }
+  .quest-paw {
+    width: 1.45em;
+    height: 1.45em;
+  }
+  .quest-progress {
+    font-size: 13px;
+    gap: 0.5em;
+  }
+  .shop {
+    grid-template-rows: 44px minmax(192px, 1fr) auto;
+  }
+  .product-action {
+    min-height: 32px;
+  }
+}
+@container (max-width:300px) {
+  .product-action {
+    font-size: 13px;
+    padding: 0.2em 0.4em;
+  }
+  .quest {
+    font-size: 14px;
+  }
+  .quest-paw {
+    width: 1.2em;
+    height: 1.2em;
+  }
+}

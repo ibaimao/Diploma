@@ -5,6 +5,8 @@ import { createServer } from "vite";
 let server, plan, scheduling, calendarMinutes;
 before(async () => {
   server = await createServer({
+    cacheDir: "node_modules/.vite-test-smart-planning",
+    optimizeDeps: { noDiscovery: true },
     server: { middlewareMode: true, hmr: false, watch: null },
   });
   plan = await server.ssrLoadModule("/src/features/calendar/smartPlanning.ts");
