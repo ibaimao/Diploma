@@ -4,6 +4,16 @@ import type { ReactNode } from "react";
 const neckline = "M266 800C323 814 438 801 492 763";
 const shoulders = "C501 824 540 831 526 900";
 const back = "C162 942 182 857 245 832Q263 827 266 800Z";
+// The front paws meet at x=422. The narrower, farther sleeve ends higher
+// than the near one. Only the cuffs separate them, not a seam on the chest.
+const longHem =
+  "Q511 950 487 1008Q456 1019 422 1019L423 1034Q380 1044 324 1042L313 1010";
+const longCuffs =
+  "M422 1003Q458 1002 494 990L489 1004Q456 1015 422 1015Z M318 1024Q372 1027 422 1016L423 1029Q372 1039 322 1037Z";
+const shortHem =
+  "Q518 935 498 982Q461 995 424 994L423 1005Q365 1016 314 1007L304 978";
+const shortCuffs =
+  "M424 976Q462 976 505 964L501 975Q462 987 424 986Z M307 988Q364 998 423 986L423 996Q365 1008 311 998Z";
 const shirts: Record<string, string> = {
   sun: "#f5b747",
   snow: "#ca4e47",
@@ -31,7 +41,11 @@ function Overalls({ flower }: { flower: ReactNode }) {
   return (
     <>
       <path
-        d="M223 845Q293 844 313 917L333 925L313 836L491 818L497 900L526 885Q524 938 493 1002L444 1006L436 1035L321 1040L316 1013L174 1004Q158 890 223 845Z"
+        d={
+          "M223 845Q293 844 313 917L333 925L313 836L491 818L497 900L526 885L526 900" +
+          longHem +
+          "L174 1004Q158 890 223 845Z"
+        }
         fill="#6996bd"
       />
       <path
@@ -40,7 +54,7 @@ function Overalls({ flower }: { flower: ReactNode }) {
       />
       <path d="M343 875L456 866L450 913Q401 960 349 927Z" fill="#8fb5cc" />
       <path
-        d="M350 884L448 876M182 982Q245 1002 307 991M333 1014L431 1010"
+        d="M350 884L448 876M182 982Q245 1002 307 991M327 1010Q378 1012 413 1004M430 989Q465 987 493 977"
         fill="none"
         stroke="#fff0bd"
         strokeWidth="5"
@@ -48,7 +62,7 @@ function Overalls({ flower }: { flower: ReactNode }) {
         strokeLinecap="round"
       />
       <path
-        d="M179 1000L313 1009L312 1030L173 1021Z M319 1027L441 1021L440 1044L322 1048Z"
+        d="M173 999L313 1006L313 1028L175 1020Z M317 1021Q372 1024 423 1013L423 1034Q380 1044 324 1042Z M422 998Q456 998 495 987L487 1008Q456 1019 422 1019Z"
         fill="#a5cbdf"
       />
       <circle cx="333" cy="851" r="13" fill="#ffd981" />
@@ -91,23 +105,19 @@ function Pajamas({ star }: { star: ReactNode }) {
     <>
       <path
         fill="#af95cf"
-        d={
-          neckline +
-          shoulders +
-          "L495 991L441 1007L435 1030L324 1038L313 1010L175 1006" +
-          back
-        }
+        d={neckline + shoulders + longHem + "L175 1006" + back}
       />
       <path
         d="M268 800L335 808L405 848L325 855L301 833Z M490 767L448 788L405 848L473 827L480 812Z"
         fill="#f3d9ec"
       />
       <path
-        d="M405 848Q416 936 393 1027M176 985L300 991M324 1016L437 1008M453 980L502 969"
+        d="M405 848Q416 936 393 1027M176 985L300 991"
         fill="none"
         stroke="#ffe0ef"
         strokeWidth="13"
       />
+      <path d={longCuffs} fill="#ffe0ef" />
       {[870, 919, 968].map((y) => (
         <circle key={y} cx="386" cy={y} r="8" fill="#fff6d8" />
       ))}
@@ -129,10 +139,6 @@ function Pajamas({ star }: { star: ReactNode }) {
 function Cape({ star }: { star: ReactNode }) {
   return (
     <>
-      <path
-        fill="#403e76"
-        d="M184 979Q420 1036 546 922Q469 865 414 808L295 873Z"
-      />
       <path
         fill="#5b599f"
         d="M264 796Q392 817 490 767Q498 849 549 921Q480 877 416 811Q326 981 145 993Q122 991 101 975Q160 946 189 893Q217 844 264 821Z"
@@ -191,7 +197,9 @@ export function Clothes({
         d={
           neckline +
           shoulders +
-          (warm ? "L502 981Q371 1047 173 995" : "L518 947Q380 1010 171 963") +
+          (warm
+            ? longHem + "Q242 1013 173 995"
+            : shortHem + "Q241 980 171 963") +
           back
         }
       />
@@ -206,15 +214,16 @@ export function Clothes({
       <path
         d={
           warm
-            ? "M171 972Q344 1029 507 958M172 951Q338 1006 513 936"
-            : "M172 947Q354 987 518 928"
+            ? "M171 974Q241 994 306 991M172 951Q338 1006 513 936"
+            : "M172 947Q237 964 301 961"
         }
         fill="none"
         stroke="#fff4dd"
         strokeWidth={warm ? 13 : 10}
       />
+      <path d={warm ? longCuffs : shortCuffs} fill="#fff4dd" />
       <path
-        d="M310 889Q281 932 300 976M475 866Q500 912 472 959"
+        d="M310 889Q284 928 300 960"
         stroke="#552e21"
         opacity=".18"
         strokeWidth="8"

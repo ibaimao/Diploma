@@ -254,19 +254,11 @@
   height: 100%;
   max-height: 27cqw;
 }
-.standard-option {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  align-items: center;
-  justify-items: center;
-  height: 100%;
-  gap: 0.25em;
-  font-size: clamp(12px, 2.7cqw, 22px);
-  line-height: 1.04;
-}
 .empty-slot {
+  display: block;
   position: relative;
-  height: 80%;
+  margin-inline: auto;
+  height: min(80%, 22cqw);
   aspect-ratio: 1;
   color: #98724d;
 }

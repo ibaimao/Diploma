@@ -68,6 +68,7 @@ export function initGame(db: DatabaseSync) {
       `);
       db.exec(wardrobeSeed);
     }
+    db.exec("UPDATE game_items SET retired=1 WHERE id='western' AND retired=0");
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

@@ -496,6 +496,46 @@ test("Existing wallets retain hidden items, custom templates, progress and the o
   assert.equal(act("owner").balance, 185);
 });
 
+test("The cowboy hat is withdrawn from sale but existing owners can still wear it", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(`create table accounts(id text primary key);
+    insert into accounts values ('owner'),('other');`);
+  initGame(db);
+  const now = Date.parse("2026-12-15T12:00Z");
+  const act = (id, type = "state") =>
+    localGame(
+      db,
+      id,
+      { id, type, item: "western", category: "hat", zone: "UTC" },
+      now,
+    );
+  assert(!act("other").items.some((item) => item.id === "western"));
+  // Simulate a purchase with the preceding catalogue, then reopen the database.
+  db.exec(`update game_items set retired=0 where id='western';
+    insert into game_wallets values ('owner',100,'{}','[]','{}','null');`);
+  const purchased = act("owner", "buy");
+  initGame(db);
+  const owner = act("owner");
+  assert.deepEqual(owner.inventory, ["western"]);
+  assert.deepEqual(owner.equipped, { hat: "western" });
+  assert.deepEqual(owner.quests, purchased.quests);
+  assert(!act("other").items.some((item) => item.id === "western"));
+  assert.throws(() => act("other", "buy"), /не найден/);
+  assert.deepEqual(act("owner", "remove").equipped, {});
+  const restored = act("owner", "equip");
+  assert.deepEqual(restored.equipped, { hat: "western" });
+  assert.equal(restored.balance, purchased.balance);
+  assert.equal(
+    db
+      .prepare(
+        "select count(*) n from game_operations where operation_key='purchase:western'",
+      )
+      .get().n,
+    1,
+  );
+});
+
 test("Weekly purchase only rewards paid new hats, neckwear, clothing or bowls, once per local week", (t) => {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());

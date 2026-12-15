@@ -293,16 +293,9 @@ function Shop({
                 title={item.name}
                 onClick={() => tryOn(trying ? null : item)}
               >
-                {base ? (
-                  <span className="standard-option">
-                    {category === "coat" || category === "room" ? (
-                      <ProductArt item={item} />
-                    ) : (
-                      <span className="empty-slot">
-                        <CategoryIcon category={category} />
-                      </span>
-                    )}
-                    <span>{item.name}</span>
+                {base && category !== "coat" && category !== "room" ? (
+                  <span className="empty-slot">
+                    <CategoryIcon category={category} />
                   </span>
                 ) : (
                   <ProductArt item={item} />

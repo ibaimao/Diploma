@@ -104,23 +104,25 @@ try {
     );
     await page.screenshot({ path: "work/shop-" + width + ".png" });
   }
-  for (const category of [
-    "Головные уборы",
-    "Ошейники и украшения",
-    "Одежда",
-    "Предметы комнаты",
-    "Окрасы питомца",
+  for (const [category, count] of [
+    ["Головные уборы", 6],
+    ["Ошейники и украшения", 7],
+    ["Одежда", 11],
+    ["Предметы комнаты", 7],
+    ["Окрасы питомца", 7],
   ]) {
     await click(category);
+    assert.equal(await page.locator(".product-preview svg").count(), count);
     assert.equal(
-      await page.locator(".product-preview svg").count(),
-      category === "Одежда" ? 11 : 7,
+      (await page.locator(".product").first().innerText()).trim(),
+      "Выбрано",
     );
-    assert(
-      await page
-        .locator(".products")
-        .evaluate((el) => el.scrollHeight > el.clientHeight),
-    );
+    if (count > 6)
+      assert(
+        await page
+          .locator(".products")
+          .evaluate((el) => el.scrollHeight > el.clientHeight),
+      );
     assert(
       await page
         .locator(".product-preview svg")
@@ -141,6 +143,7 @@ try {
   await click("Головные уборы");
   assert.equal(await btn("Примерить: Голубая шапка").count(), 0);
   assert.equal(await btn("Примерить: Сиреневая шапка").count(), 0);
+  assert.equal(await btn("Примерить: Ковбойская шляпа").count(), 0);
   await click("Примерить: Шапка Санты");
   await page.locator('[data-item="santa"]').waitFor();
   await click("Купить: Шапка Санты, 10 монет");
@@ -273,6 +276,56 @@ try {
     for (const item of known.items.filter((it) => it.category === category)) {
       await click("Примерить: " + item.name);
       assert.deepEqual((await worn()).sort(), [...keep, item.id].sort());
+      if (category === "clothes") {
+        const layer = page.locator('.pet-outfit [data-item="' + item.id + '"]');
+        assert.equal(
+          await btn("Примерить: " + item.name)
+            .locator("svg")
+            .innerHTML(),
+          await layer.innerHTML(),
+          item.name + " must match its thumbnail",
+        );
+        // Sample the coat between the cape panels, or both forelegs just
+        // above the cuffs. Coordinates are relative to the original room.
+        const points = {
+          cape: [
+            [225, 919],
+            [410, 915],
+            [482, 848],
+          ],
+          long: [
+            [370, 1024],
+            [460, 1005],
+          ],
+          short: [
+            [370, 998],
+            [460, 985],
+          ],
+        };
+        const cut = ["mint", "snow", "overalls", "pajamas"].includes(item.art)
+          ? "long"
+          : ["sun", "marine", "rose", "winter"].includes(item.art)
+            ? "short"
+            : item.art;
+        if (points[cut]) {
+          const covered = await layer.evaluate((group, samples) => {
+            const paths = Array.from(group.querySelectorAll("path")).filter(
+              (p) => getComputedStyle(p).fill !== "none",
+            );
+            return samples.map(([x, y]) => {
+              const point = new DOMPoint(x, y).matrixTransform(group.getCTM());
+              return paths.some((p) =>
+                p.isPointInFill(point.matrixTransform(p.getCTM().inverse())),
+              );
+            });
+          }, points[cut]);
+          assert.deepEqual(
+            covered,
+            cut === "cape" ? [true, false, true] : [true, true],
+            item.name,
+          );
+        }
+      }
       if (category === "hat") {
         const covered = await page
           .locator('.pet-outfit [data-item="' + item.id + '"]')
