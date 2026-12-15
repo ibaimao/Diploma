@@ -1,3 +1,4 @@
+import { KeepInPlan, useResumedPage } from "../tutorial/context";
 import { LimitedTextField } from "../../shared/ui/LimitedTextField";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -62,6 +63,7 @@ function TaskEditor({
   onClose,
 }: EditorProps & { mode: "quick" | "advanced" }) {
   const storage = usePlannerStorage();
+  const draft = useResumedPage()?.draft;
   const settings = readDurations(storage);
   const [options, setOptions] = useState<Options | null>(null);
   const now = useLocalNow();
@@ -71,37 +73,57 @@ function TaskEditor({
     (task?.schedule_blocks[0]
       ? slotClock(Date.parse(task.schedule_blocks[0].starts_at))
       : "");
-  const [start, setStart] = useState(originalStart);
+  const [start, setStart] = useState(draft?.start ?? originalStart);
   const [plannedDay, setPlannedDay] = useState(
     task ? (task.planned_date ?? "") : day,
   );
-  const [estimate, setEstimate] = useState(task?.estimated_minutes ?? 0);
+  const hours = draft
+    ? draft.hours
+    : Math.floor((task?.estimated_minutes ?? 0) / 60);
+  const minutes = draft ? draft.minutes : (task?.estimated_minutes ?? 0) % 60;
+  const [estimate, setEstimate] = useState(
+    Number(hours ?? 0) * 60 + Number(minutes ?? 0),
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const [planningMode, setPlanningMode] = useState<"manual" | "assisted">(
-    "manual",
+    draft?.assisted ? "assisted" : "manual",
   );
   const [error, setError] = useState("");
-  const [title, setTitle] = useState(task?.title ?? "");
-  const [withNote, setWithNote] = useState(Boolean(task?.note));
-  const [note, setNote] = useState(task?.note ?? "");
-  const [category, setCategory] = useState(task?.category ?? "");
+  const [title, setTitle] = useState(draft?.title ?? task?.title ?? "");
+  const [withNote, setWithNote] = useState(
+    draft ? draft.note !== undefined : Boolean(task?.note),
+  );
+  const [note, setNote] = useState(draft?.note ?? task?.note ?? "");
+  const [category, setCategory] = useState(
+    draft?.category ?? task?.category ?? "",
+  );
   const [priority, setPriority] = useState<TaskPriority>(
-    task?.priority ?? "none",
+    draft?.priority ?? task?.priority ?? "none",
   );
   const [deleting, setDeleting] = useState(false);
   const [withDuration, setWithDuration] = useState(
-    task?.estimated_minutes != null,
+    draft ? draft.minutes !== undefined : task?.estimated_minutes != null,
   );
-  const [withDeadline, setWithDeadline] = useState(task?.deadline != null);
-  const [withTime, setWithTime] = useState(task?.deadline?.kind === "datetime");
+  const [withDeadline, setWithDeadline] = useState(
+    draft ? draft.deadlineDate !== undefined : task?.deadline != null,
+  );
+  const [withTime, setWithTime] = useState(
+    draft
+      ? draft.deadlineTime !== undefined
+      : task?.deadline?.kind === "datetime",
+  );
   const exact =
     task?.deadline?.kind === "datetime"
       ? localDateTime(new Date(task.deadline.at))
       : null;
   const deadlineDay =
     task?.deadline?.kind === "date" ? task.deadline.date : exact?.slice(0, 10);
-  const [dueDate, setDueDate] = useState(deadlineDay ?? "");
-  const [dueClock, setDueClock] = useState(exact?.slice(11, 16) ?? "");
+  const [dueDate, setDueDate] = useState(
+    draft?.deadlineDate ?? deadlineDay ?? "",
+  );
+  const [dueClock, setDueClock] = useState(
+    draft?.deadlineTime ?? exact?.slice(11, 16) ?? "",
+  );
   const dueDay = mode === "quick" ? day : dueDate;
   const dueTime = mode === "quick" || withTime;
   const due =
@@ -211,6 +233,7 @@ function TaskEditor({
   }
   const editor = (
     <dialog
+      data-guide={task ? "edit-form" : "task-form"}
       data-choosing={Boolean(options)}
       ref={dialog}
       className="task-dialog"
@@ -268,7 +291,7 @@ function TaskEditor({
               onChange={setTitle}
               limit={titleLimit}
             />
-            <label className="editor-toggle">
+            <label data-guide="note" className="editor-toggle">
               <input
                 type="checkbox"
                 role="switch"
@@ -293,12 +316,13 @@ function TaskEditor({
               onChange={setCategory}
               limit={categoryLimit}
             />
-            <fieldset className="priority-picker">
+            <fieldset data-guide="priority" className="priority-picker">
               <legend>Приоритет</legend>
               {(["low", "medium", "high"] as const).map((value) => (
                 <button
                   key={value}
                   type="button"
+                  data-priority={value}
                   aria-label={priorityLabels[value]}
                   aria-pressed={priority === value}
                   onClick={() =>
@@ -334,7 +358,7 @@ function TaskEditor({
                 />
               </label>
             )}
-            <label className="editor-toggle">
+            <label data-guide="duration" className="editor-toggle">
               <input
                 type="checkbox"
                 role="switch"
@@ -351,6 +375,7 @@ function TaskEditor({
               <fieldset>
                 <legend>Предполагаемая длительность</legend>
                 <div
+                  data-guide="length"
                   className="duration-fields"
                   onChange={(event) => {
                     const data = new FormData(
@@ -370,9 +395,7 @@ function TaskEditor({
                       min="0"
                       step="1"
                       required
-                      defaultValue={Math.floor(
-                        (task?.estimated_minutes ?? 0) / 60,
-                      )}
+                      defaultValue={hours ?? 0}
                     />
                   </label>
                   <label>
@@ -384,13 +407,13 @@ function TaskEditor({
                       max="59"
                       step="1"
                       required
-                      defaultValue={(task?.estimated_minutes ?? 0) % 60}
+                      defaultValue={minutes ?? 0}
                     />
                   </label>
                 </div>
               </fieldset>
             )}
-            <label className="editor-toggle">
+            <label data-guide="deadline" className="editor-toggle">
               <input
                 type="checkbox"
                 role="switch"
@@ -453,6 +476,7 @@ function TaskEditor({
                 <input
                   type="checkbox"
                   role="switch"
+                  data-guide="fixed-auto"
                   checked={planningMode === "assisted"}
                   onChange={(event) => {
                     const enabled = event.target.checked;
@@ -493,7 +517,7 @@ function TaskEditor({
               />
             )}
             {planning && !fixedDay && (
-              <fieldset className="planning-method">
+              <fieldset data-guide="method" className="planning-method">
                 <legend>Способ планирования</legend>
                 <label>
                   <input
@@ -508,6 +532,7 @@ function TaskEditor({
                   <input
                     type="radio"
                     name="planning_mode"
+                    data-guide="assisted"
                     checked={planningMode === "assisted"}
                     onChange={() => setPlanningMode("assisted")}
                   />
@@ -515,6 +540,7 @@ function TaskEditor({
                 </label>
               </fieldset>
             )}
+            {!task && <KeepInPlan />}
             <div className="editor-actions">
               {task && onDelete && (
                 <button
@@ -529,6 +555,7 @@ function TaskEditor({
                 </button>
               )}
               <button
+                data-guide="save-task"
                 className="editor-save action-pill action-green"
                 type="submit"
               >

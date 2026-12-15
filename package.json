@@ -14,6 +14,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "test:browser": "node tests/calendar.browser.mjs && node tests/day-schedule.browser.mjs && node tests/unplaced.browser.mjs && node tests/reschedule.browser.mjs && node tests/smart-planning.browser.mjs && node tests/pomodoro.browser.mjs && node tests/pomodoro-sounds.browser.mjs && node tests/task-details.browser.mjs && node tests/task-time.browser.mjs && node tests/game-clock.browser.mjs",
     "dev:account": "npm run build && wrangler pages dev dist --port 8788",
+    "test:tutorial": "node tests/tutorial.browser.mjs",
     "test:game": "node tests/game.browser.mjs",
     "test:account": "node tests/account.browser.mjs"
   },

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TutorialHost } from "../tutorial/TutorialHost";
 import { App } from "../../app/App";
 import { PlannerStorage, plannerStorage } from "../../shared/plannerStorage";
 import { AuthForm } from "./AuthForm";
@@ -90,20 +91,23 @@ export function AccountRoot() {
     return (
       <PlannerStorage.Provider value={storage}>
         <div inert={editing}>
-          <App
-            key={profile.id}
-            accountId={profile.id}
-            account={(beforeLogout) => (
-              <AccountMenu
-                profile={profile}
-                edit={() => setEditing(true)}
-                logout={async () => {
-                  await beforeLogout();
-                  await logout();
-                }}
-              />
-            )}
-          />
+          <TutorialHost key={profile.id} profile={profile}>
+            <App
+              key={profile.id}
+              accountId={profile.id}
+              account={(beforeLogout, tutorial) => (
+                <AccountMenu
+                  profile={profile}
+                  tutorial={tutorial}
+                  edit={() => setEditing(true)}
+                  logout={async () => {
+                    await beforeLogout();
+                    await logout();
+                  }}
+                />
+              )}
+            />
+          </TutorialHost>
         </div>
         {editing && (
           <div

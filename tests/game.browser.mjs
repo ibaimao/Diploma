@@ -51,6 +51,7 @@ try {
   };
   await mkdir("work", { recursive: true });
   await page.goto(origin);
+  await click("Пропустить обучение");
   await page.locator(".room-illustration").waitFor();
   assert.equal(await page.locator(".pet-outfit").count(), 0);
   await click("Добавить задачу");
@@ -67,7 +68,7 @@ try {
     await page.locator(".quest-progress span").nth(4).textContent(),
     "1 / 7",
   );
-  assert.equal(await page.locator(".coin-balance").textContent(), "10");
+  assert.equal(await page.locator(".coin-balance").textContent(), "30");
   await page.screenshot({ path: "work/rewards.png" });
   await click("Магазин предметов");
   for (const [width, height] of [
@@ -139,7 +140,7 @@ try {
   await click("Купить: Полосатый окрас, 120 монет");
   await click("Да");
   await page.getByText("Недостаточно монет", { exact: false }).waitFor();
-  assert.equal((await game()).balance, 10);
+  assert.equal((await game()).balance, 30);
   await click("Головные уборы");
   assert.equal(await btn("Примерить: Голубая шапка").count(), 0);
   assert.equal(await btn("Примерить: Сиреневая шапка").count(), 0);
@@ -152,11 +153,11 @@ try {
     "Купить «Шапка Санты» за 10 монет?",
   );
   await click("Нет");
-  assert.equal((await game()).balance, 10);
+  assert.equal((await game()).balance, 30);
   await click("Купить: Шапка Санты, 10 монет");
   await click("Да");
   await btn("Выбрано: Шапка Санты").waitFor();
-  assert.equal(await page.locator(".coin-balance").textContent(), "5");
+  assert.equal(await page.locator(".coin-balance").textContent(), "25");
   await click("Примерить: Красная шапка с помпоном");
   await page.locator('[data-item="pompom"]').waitFor();
   await click("Завершить примерку");
@@ -209,12 +210,12 @@ try {
   await btn("Выбрано: Красная шапка с помпоном").waitFor();
   await click("Выбрать: Шапка Санты");
   await btn("Выбрано: Шапка Санты").waitFor();
-  assert.equal(await page.locator(".coin-balance").textContent(), "45");
+  assert.equal(await page.locator(".coin-balance").textContent(), "65");
   await page.reload();
   await page.locator('[data-item="santa"]').waitFor();
   await click("Задания за монетки");
   await page.locator(".quest.is-complete").nth(1).waitFor();
-  assert.equal(await page.locator(".coin-balance").textContent(), "45");
+  assert.equal(await page.locator(".coin-balance").textContent(), "65");
   const accessory = page
     .locator(".quest")
     .filter({ hasText: "Купить аксессуар для питомца" });
@@ -252,7 +253,7 @@ try {
   await click("Примерить: Плащ звездочёта");
   assert.deepEqual(await worn(), ["cape", "scarf", "pompom"]);
   await click("Завершить примерку");
-  assert.equal((await game()).balance, 5);
+  assert.equal((await game()).balance, 25);
   const known = await game();
   // Preview every slot over a saved outfit. Each free alternative affects only
   // its own slot, and thumbnails must scroll into reach on a small phone.

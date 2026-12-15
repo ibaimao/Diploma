@@ -1,3 +1,4 @@
+import { useResumedPage } from "../tutorial/context";
 import { usePlannerStorage } from "../../shared/plannerStorage";
 import { useEffect, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
@@ -47,11 +48,14 @@ export function CalendarPanel({
   store: ReturnType<typeof useTasks>;
 }) {
   const storage = usePlannerStorage();
+  const resume = useResumedPage();
   const calendar = useRef<FullCalendar>(null);
   const [mode, setMode] = useState<"dayGridWeek" | "dayGridMonth">(
     "dayGridWeek",
   );
-  const [dayOpen, setDayOpen] = useState(false);
+  const [dayOpen, setDayOpen] = useState(
+    !!resume?.step.startsWith("day-") && resume.step !== "day-open",
+  );
   const [dropId, setDropId] = useState<string | null>(null);
   const [dropError, setDropError] = useState("");
   const dropAlert = useRef<HTMLParagraphElement>(null);
@@ -59,13 +63,19 @@ export function CalendarPanel({
     if (dropError) dropAlert.current?.focus();
   }, [dropError]);
   const frame = useRef<HTMLDivElement>(null);
-  const [selectedDay, setSelectedDay] = useState(localDay(new Date()));
+  const [selectedDay, setSelectedDay] = useState(
+    resume?.day ?? localDay(new Date()),
+  );
   const [title, setTitle] = useState("");
   const [currentPeriod, setCurrentPeriod] = useState(true);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(
+    !!resume?.draft &&
+      !resume.step.startsWith("event-") &&
+      resume.step !== "first-update",
+  );
   const [eventEditor, setEventEditor] = useState<
     { event: FixedEvent; day: string } | "new" | null
-  >(null);
+  >(resume?.draft && resume.step.startsWith("event-") ? "new" : null);
   const [events, setEvents] = useState<FixedEvent[]>([]);
   const [eventsReady, setEventsReady] = useState(false);
   const [eventError, setEventError] = useState("");
@@ -235,6 +245,7 @@ export function CalendarPanel({
           <div className="calendar-toolbar">
             <button
               disabled={!store.ready || !eventsReady}
+              data-guide="add-task"
               onClick={() => setAdding(true)}
             >
               <Plus />
@@ -242,6 +253,7 @@ export function CalendarPanel({
             </button>
             <button
               disabled={!store.ready || !eventsReady}
+              data-guide="add-event"
               onClick={() => setEventEditor("new")}
             >
               <Plus />
@@ -249,7 +261,11 @@ export function CalendarPanel({
             </button>
           </div>
           {!dayOpen && feedback}
-          <div className="calendar-dates">
+          <div
+            data-guide="period"
+            data-calendar={selectedDay}
+            className="calendar-dates"
+          >
             <button
               aria-label="Предыдущий период"
               onClick={() => changePeriod(-1)}
@@ -258,6 +274,7 @@ export function CalendarPanel({
             </button>
             <h2>{title}</h2>
             <button
+              data-guide="next-week"
               aria-label="Следующий период"
               onClick={() => changePeriod(1)}
             >
@@ -288,6 +305,7 @@ export function CalendarPanel({
             plugins={[dayGridPlugin, interactionPlugin]}
             locale={ruLocale}
             firstDay={1}
+            initialDate={resume?.day}
             initialView="dayGridWeek"
             headerToolbar={false}
             height="auto"
@@ -310,6 +328,10 @@ export function CalendarPanel({
             }}
             displayEventTime={false}
             eventDisplay="block"
+            eventDidMount={({ el, event }) => {
+              if (event.extendedProps.taskId)
+                el.dataset.taskId = event.extendedProps.taskId;
+            }}
             eventClassNames={({ event }) =>
               event.extendedProps.taskId === highlight ? ["placed-task"] : []
             }

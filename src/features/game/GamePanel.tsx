@@ -1,3 +1,4 @@
+import { useResumedPage } from "../tutorial/context";
 import { Cat, Check, ChevronDown, ChevronUp, Shirt, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Category, GameView, Item } from "../../shared/game";
@@ -40,7 +41,7 @@ function Rewards({ quests }: { quests: GameView["quests"] }) {
       aria-label="Задания"
     >
       {(["day", "week"] as const).map((period) => (
-        <section key={period}>
+        <section key={period} data-guide={"quests-" + period}>
           <h2>{period === "day" ? "Ежедневные" : "Еженедельные"}</h2>
           {quests
             .filter((q) => q.period === period)
@@ -148,6 +149,8 @@ function ConfirmPurchase({
   return (
     <dialog
       ref={ref}
+      data-guide="confirmation"
+      data-item={item.id}
       className="task-dialog purchase-dialog"
       aria-labelledby="purchase-question"
       onCancel={(e) => {
@@ -208,7 +211,9 @@ function Shop({
   preview,
   tryOn,
 }: TryOn & { game: Game; view: GameView }) {
-  const [category, setCategory] = useState<Category>("coat");
+  const [category, setCategory] = useState<Category>(
+    useResumedPage()?.category ?? "coat",
+  );
   const [purchase, setPurchase] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
   const grid = useRef<HTMLDivElement>(null);
@@ -254,6 +259,7 @@ function Shop({
       >
         {(Object.keys(categories) as Category[]).map((key) => (
           <button
+            data-guide={"category-" + key}
             key={key}
             type="button"
             aria-label={categories[key]}
@@ -269,6 +275,7 @@ function Shop({
         ))}
       </div>
       <div
+        data-guide="products"
         className="products"
         ref={grid}
         key={category}
@@ -284,9 +291,12 @@ function Shop({
           return (
             <article
               className={trying ? "product trying" : "product"}
+              data-product={item.id}
+              data-base={base}
               key={item.id}
             >
               <button
+                data-guide="try"
                 className="product-preview"
                 aria-pressed={trying}
                 aria-label={"Примерить: " + item.name}
@@ -302,6 +312,7 @@ function Shop({
                 )}
               </button>
               <button
+                data-guide={owned ? "equip" : "price"}
                 disabled={busy || selected}
                 className={"product-action" + (selected ? " selected" : "")}
                 aria-label={
@@ -356,6 +367,7 @@ function Shop({
         )}
         {preview && (
           <button
+            data-guide="end-preview"
             className="end-preview"
             onClick={() => tryOn(null)}
             aria-label="Завершить примерку"
@@ -391,7 +403,12 @@ export function GamePanel({
             {section === "shop" ? "Магазин предметов" : "Задания за монетки"}
           </span>
         </h1>
-        <div className="coin-balance" role="status" aria-label="Баланс монет">
+        <div
+          data-guide="balance"
+          className="coin-balance"
+          role="status"
+          aria-label="Баланс монет"
+        >
           <Coin />
           {view?.balance ?? "…"}
         </div>

@@ -36,7 +36,7 @@ export function LimitedTextField({
   };
   return (
     <>
-      <label>
+      <label data-field={name}>
         {label}
         {name === "note" ? (
           <textarea {...props} rows={3} />

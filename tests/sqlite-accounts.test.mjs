@@ -69,7 +69,9 @@ test("SQLite accounts and sessions survive reopening, with isolated profile writ
     "id",
     "login",
     "planning_areas",
+    "tutorial",
   ]);
+  assert.equal(profile.tutorial, "welcome");
   assert.deepEqual(profile.planning_areas, []);
   assert.equal(
     (await call("register", { ...registerData, login: "кОтё" })).status,
@@ -149,6 +151,13 @@ test("SQLite upgrades old profiles once and preserves both selected and empty ar
     const cookie = response.headers.get("set-cookie").split(";")[0];
     const { profile } = await (await call("session", {}, { cookie })).json();
     assert.deepEqual(profile.planning_areas, expected);
+    assert.equal(profile.tutorial, "idle");
+    const wallet = await call(
+      "game",
+      { id: profile.id, zone: "UTC", type: "state" },
+      { cookie },
+    );
+    assert.equal((await wallet.json()).balance, 0);
     assert.equal(
       (
         await call(
@@ -214,6 +223,52 @@ async function player(fixture, login = "Ученик") {
   return { game, id, request, auth };
 }
 
+test("Tutorial progress belongs to the account and replay never grants another welcome credit", async (t) => {
+  const db = fixture(t);
+  const a = await player(db);
+  const b = await player(db, "Лиса");
+  const progress = async (auth) =>
+    (await (await db.call("session", {}, auth)).json()).profile.tutorial;
+  const set = (step, id = a.id) => db.call("tutorial", { id, step }, a.auth);
+  assert.equal(
+    (await db.call("tutorial", { id: a.id, step: "done" })).status,
+    401,
+  );
+  assert.equal((await set("done", b.id)).status, 409);
+  assert.equal((await set("!")).status, 400);
+  assert.equal((await set("week-next")).status, 200);
+  db.reopen();
+  assert.equal(await progress(a.auth), "week-next");
+  assert.equal(await progress(b.auth), "welcome");
+  for (const step of ["done", "first-add", "skipped", "first-add", "done"]) {
+    assert.equal((await set(step)).status, 200);
+    assert.equal((await a.game()).balance, 20);
+  }
+  await db.call("logout", {}, a.auth);
+  const response = await db.call("login", { login: "Ученик", password });
+  const auth = { cookie: response.headers.get("set-cookie").split(";")[0] };
+  assert.equal(await progress(auth), "done");
+  const wallet = await db.call(
+    "game",
+    { id: a.id, zone: "UTC", type: "state" },
+    auth,
+  );
+  assert.equal((await wallet.json()).balance, 20);
+  const check = new DatabaseSync(db.file, { readOnly: true });
+  try {
+    assert.equal(
+      check
+        .prepare(
+          "select count(*) n from game_operations where account_id=? and operation_key='welcome' and amount=20",
+        )
+        .get(a.id).n,
+      1,
+    );
+  } finally {
+    check.close();
+  }
+});
+
 const progress = (state, id) => state.quests.find((q) => q.id === id).progress;
 
 test("Game transactions survive restarts, reject foreign accounts and never double-credit or double-charge", async (t) => {
@@ -227,7 +282,7 @@ test("Game transactions survive restarts, reject foreign accounts and never doub
   assert.equal((await b.request("reward", { amount: 10000 })).status, 400);
   assert.equal((await b.request("state", { zone: "foo" })).status, 400);
   const initial = await a.game();
-  assert.equal(initial.balance, 0);
+  assert.equal(initial.balance, 20);
   assert.equal(initial.quests.length, 9);
   assert.deepEqual(
     initial.quests.map((q) => q.reward),
@@ -237,7 +292,7 @@ test("Game transactions survive restarts, reject foreign accounts and never doub
   for (const category of ["hat", "coat", "neck", "clothes", "room"])
     assert(initial.items.filter((i) => i.category === category).length >= 3);
   const forged = await a.request("buy", {
-    item: "santa",
+    item: "tabby",
     price: -20,
     balance: 500,
   });
@@ -248,7 +303,7 @@ test("Game transactions survive restarts, reject foreign accounts and never doub
     a.game("create", { task: "abc" }),
   ]);
   const first = await a.game();
-  assert.equal(first.balance, 10);
+  assert.equal(first.balance, 30);
   assert.equal(progress(first, "week-tasks"), 1);
   assert.equal(first.quests[0].completed, true);
   await Promise.all([
@@ -257,17 +312,17 @@ test("Game transactions survive restarts, reject foreign accounts and never doub
   ]);
   db.reopen();
   const after = await a.game();
-  assert.equal(after.balance, 5);
+  assert.equal(after.balance, 25);
   assert.equal(progress(after, "week-accessory"), 1);
   assert.deepEqual(after.inventory, ["santa"]);
   assert.deepEqual(after.equipped, { hat: "santa" });
   assert.deepEqual(await b.game(), initial);
   for (let i = 0; i < 6; i++) await a.game("create", { task: "t" + i });
-  assert.equal((await a.game()).balance, 75);
+  assert.equal((await a.game()).balance, 95);
   assert.equal((await a.request("buy", { item: "sky" })).status, 404);
-  assert.equal((await a.game("buy", { item: "pompom" })).balance, 45);
+  assert.equal((await a.game("buy", { item: "pompom" })).balance, 65);
   const reused = await a.game("equip", { item: "santa" });
-  assert.equal(reused.balance, 45);
+  assert.equal(reused.balance, 65);
   assert.deepEqual(reused.equipped, { hat: "santa" });
   assert.deepEqual((await a.game("remove", { category: "hat" })).equipped, {});
   const check = new DatabaseSync(db.file, { readOnly: true });
@@ -279,7 +334,7 @@ test("Game transactions survive restarts, reject foreign accounts and never doub
       .all(a.id);
     assert.deepEqual(
       ops.map((op) => op.amount),
-      [10, -10, 5, 70, -30],
+      [20, 10, -10, 5, 70, -30],
     );
   } finally {
     check.close();
@@ -296,21 +351,21 @@ test("Local midnight resets only daily goals, Monday resets weekly goals, and ol
   await game("create", { task: "old" });
   t.mock.timers.tick(1000);
   let state = await game("create", { task: "old" });
-  assert.equal(state.balance, 10);
+  assert.equal(state.balance, 30);
   assert.equal(progress(state, "day-task"), 0);
   assert.equal(progress(state, "week-tasks"), 1);
   for (let i = 0; i < 7; i++)
     state = await game("create", { task: "sun-" + i });
-  assert.equal(state.balance, 90);
+  assert.equal(state.balance, 110);
   assert.equal(progress(state, "week-tasks"), 7);
   t.mock.timers.tick(86400000);
   db.reopen();
   state = await game();
-  assert.equal(state.balance, 90);
+  assert.equal(state.balance, 110);
   assert(state.quests.every((q) => !q.completed && q.progress === 0));
   for (let i = 0; i < 7; i++)
     state = await game("create", { task: "mon-" + i });
-  assert.equal(state.balance, 170);
+  assert.equal(state.balance, 190);
 });
 
 const minute = 60000;
@@ -347,18 +402,18 @@ test("Pomodoro ignores pauses, both breaks and duplicates, counts complete cycle
   assert.equal(progress(await tick(20, false), "day-30"), 20);
   assert.equal(progress(await tick(37), "day-30"), 20);
   assert.equal(progress(await tick(10), "day-30"), 25);
-  assert.equal((await tick(5)).balance, 20);
-  assert.equal((await tick(40)).balance, 60);
+  assert.equal((await tick(5)).balance, 40);
+  assert.equal((await tick(40)).balance, 80);
   assert.equal(progress(await tick(39), "day-cycle"), 0);
   const first = await tick(1);
   assert.equal(progress(first, "day-cycle"), 1);
-  assert.equal(first.balance, 110);
+  assert.equal(first.balance, 130);
   assert.equal(progress(await tick(15), "week-180"), 100);
-  assert.equal((await tick(130)).balance, 210);
-  assert.equal((await tick(130)).balance, 210);
+  assert.equal((await tick(130)).balance, 230);
+  assert.equal((await tick(130)).balance, 230);
   const fourth = await tick(115, false);
   assert.equal(progress(fourth, "week-cycles"), 4);
-  assert.equal(fourth.balance, 560);
+  assert.equal(fourth.balance, 580);
   assert.deepEqual(await game(), fourth);
   db.reopen();
   assert.deepEqual(await game(), fourth);
@@ -388,7 +443,7 @@ test("Server clock caps invented elapsed time and a reset cannot combine incompl
   };
   const state = await game("timer", forged);
   assert.equal(progress(state, "week-180"), 2);
-  assert.equal(state.balance, 0);
+  assert.equal(state.balance, 20);
   assert.deepEqual(await game("timer", forged), state);
   const custom = { work: 1, short: 1, long: 3 };
   let timer = stopwatch(game, t, custom);
@@ -409,10 +464,10 @@ test("One work period straddling a local Monday belongs to both days in the righ
   const timer = stopwatch(game, t, { ...settings, work: 60 });
   await timer();
   const state = await timer(33);
-  assert.equal(state.balance, 20);
+  assert.equal(state.balance, 40);
   assert.equal(progress(state, "week-180"), 3);
   assert.equal(progress(state, "day-30"), 3);
-  assert.equal((await timer(27)).balance, 40);
+  assert.equal((await timer(27)).balance, 60);
 });
 
 test("SQLite and PostgreSQL have the same default catalogue and support additional templates from data", async (t) => {
@@ -438,7 +493,7 @@ test("SQLite and PostgreSQL have the same default catalogue and support addition
     await game("create", { task: "abc" });
     const state = await game("create", { task: "def" });
     assert.equal(progress(state, "bonus"), 2);
-    assert.equal(state.balance, 15);
+    assert.equal(state.balance, 35);
     assert.deepEqual((await game("buy", { item: "test" })).equipped, {
       hat: "test",
     });
@@ -642,7 +697,7 @@ test("A single work interval feeds every daily and weekly goal; no partial Pomod
   for (const key of ["day-cycle", "week-cycles"])
     assert.equal(progress(full, key), 1);
   assert.equal(progress(full, "week-360"), 112);
-  assert.equal(full.balance, 110);
+  assert.equal(full.balance, 130);
 });
 
 test("Queued pause and resume retain their original order if the whole queue arrives at once", async (t) => {
@@ -677,5 +732,5 @@ test("Queued pause and resume retain their original order if the whole queue arr
   const state = await game();
   for (const key of ["day-30", "day-60", "week-180", "week-360"])
     assert.equal(progress(state, key), 25);
-  assert.equal(state.balance, 0);
+  assert.equal(state.balance, 20);
 });

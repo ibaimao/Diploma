@@ -193,6 +193,7 @@ export function PlacementOptions({
   return (
     <dialog
       ref={dialog}
+      data-guide="options"
       className="placement-options"
       data-count={cards.length}
       aria-labelledby="options-title"
@@ -229,7 +230,7 @@ export function PlacementOptions({
           <X />
         </button>
       </header>
-      <div className="option-cards">
+      <div data-guide="choices" className="option-cards">
         {cards.map((slot) => (
           <article
             key={slot.start}
@@ -271,6 +272,7 @@ export function PlacementOptions({
                 ))}
               </ul>
               <button
+                data-guide="place"
                 className="option-place"
                 onClick={() => {
                   try {
@@ -294,7 +296,11 @@ export function PlacementOptions({
       )}
       {error && <p role="alert">{error}</p>}
       <footer>
-        <button disabled={last} onClick={() => navigate(history.length)}>
+        <button
+          data-guide="more"
+          disabled={last}
+          onClick={() => navigate(history.length)}
+        >
           <RotateCcw size={18} aria-hidden="true" />
           Подобрать другое время
         </button>

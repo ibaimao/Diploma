@@ -24,12 +24,14 @@ export function TaskCard({
   const exact = deadline?.kind === "datetime" ? new Date(deadline.at) : null;
   return (
     <li
+      data-task-id={task.id}
       className={`task-card task-card--${priorityColors[task.priority]}${overdue ? " task-card--overdue" : ""}${task.completed ? " task-card--completed" : ""}`}
     >
       <h3>
         <button
           type="button"
           title={task.title}
+          data-guide="task-open"
           className="task-title-button"
           onClick={onOpen}
           aria-label={`Открыть: ${task.title}`}
@@ -74,6 +76,7 @@ export function TaskCard({
       </span>
       <button
         type="button"
+        data-guide="task-check"
         className={`task-checkbox${task.completed ? " task-checkbox--checked" : ""}`}
         aria-label={`Выполнено: ${task.title}`}
         aria-pressed={task.completed}

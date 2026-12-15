@@ -76,6 +76,8 @@ export function DaySchedule(props: Props) {
   return (
     <section
       ref={panel}
+      data-guide="day"
+      data-day={props.day}
       className="day-schedule"
       role="dialog"
       aria-labelledby="schedule-heading"
@@ -88,6 +90,7 @@ export function DaySchedule(props: Props) {
         <button
           ref={closeButton}
           className="day-close"
+          data-guide="close-day"
           aria-label="Закрыть расписание дня"
           onClick={props.onClose}
         >
@@ -115,7 +118,7 @@ export function DaySchedule(props: Props) {
       </div>
       {props.canAdd && !past && (
         <div className="calendar-toolbar">
-          <button onClick={props.onAdd}>
+          <button data-guide="day-add" onClick={props.onAdd}>
             <Plus />
             Добавить задачу
           </button>

@@ -121,7 +121,7 @@ function SettingsForm({
     }
   }
   return (
-    <form className="pom-form" onSubmit={submit}>
+    <form data-guide="durations" className="pom-form" onSubmit={submit}>
       {(Object.keys(phases) as Phase[]).map((phase) => (
         <label key={phase}>
           {phases[phase].label}, мин
@@ -171,7 +171,7 @@ function TaskPicker({
     tasks.filter((task) => task.planned_date === today && !task.completed),
   );
   return choices.length ? (
-    <ul className="pom-choices">
+    <ul data-guide="picker" className="pom-choices">
       {choices.map((task) => (
         <li key={task.id}>
           <button onClick={() => select(task.id)}>{task.title}</button>
@@ -217,6 +217,7 @@ export function PomodoroPanel({
       <div className="paper-frame pom-frame">
         <div className="pom-layout" inert={overlay !== null}>
           <button
+            data-guide="settings"
             className="pom-settings"
             aria-label="Настройки Pomodoro"
             onClick={(e) => open("settings", e.currentTarget)}
@@ -228,6 +229,7 @@ export function PomodoroPanel({
             <div className="pom-actions">
               <button
                 className={running ? "pom-pause" : "pom-start"}
+                data-guide="toggle"
                 onClick={timer.toggle}
               >
                 {running ? (
@@ -237,7 +239,11 @@ export function PomodoroPanel({
                 )}{" "}
                 {running ? "Пауза" : "Старт"}
               </button>
-              <button className="pom-reset" onClick={timer.reset}>
+              <button
+                data-guide="reset"
+                className="pom-reset"
+                onClick={timer.reset}
+              >
                 <Art src={reset} />
                 Сброс
               </button>
@@ -248,6 +254,7 @@ export function PomodoroPanel({
               Текущая задача
               <div className="pom-current">
                 <button
+                  data-guide="choose-task"
                   aria-label={
                     current
                       ? `Выбрать задачу: ${current.title}`
@@ -272,7 +279,11 @@ export function PomodoroPanel({
             </div>
             <div>
               Раунд {timer.session.round} из 4
-              <div className="pom-rounds" aria-hidden="true">
+              <div
+                data-guide="rounds"
+                className="pom-rounds"
+                aria-hidden="true"
+              >
                 {[1, 2, 3, 4].map((n) => (
                   <Art
                     key={n}
@@ -300,7 +311,11 @@ export function PomodoroPanel({
                     ? "Настройки Pomodoro"
                     : "Выбрать задачу"}
                 </h2>
-                <button aria-label="Закрыть окно" onClick={close}>
+                <button
+                  data-guide="timer-close"
+                  aria-label="Закрыть окно"
+                  onClick={close}
+                >
                   <X />
                 </button>
               </div>

@@ -21,6 +21,7 @@ import restSound from "./sounds/rest.mp3";
 export function usePomodoro(
   store: ReturnType<typeof useTasks>,
   report?: (sample: TimerReport) => void,
+  practice = false,
 ) {
   const storage = usePlannerStorage();
   const [minutes, setMinutes] = useState(() => readDurations(storage));
@@ -61,7 +62,9 @@ export function usePomodoro(
     const id = completion?.id ?? taskId;
     const start = since.current;
     const elapsed =
-      id === taskId && start !== null ? Math.max(0, end - start) : 0;
+      !practice && id === taskId && start !== null
+        ? Math.max(0, end - start)
+        : 0;
     if (!id || (!elapsed && !completion)) return true;
     const saved = store.change((tasks) => {
       const withTime = elapsed
@@ -93,7 +96,7 @@ export function usePomodoro(
     const current = latest.current;
     if (current.endsAt === null || now < current.endsAt) return true;
     const boundary =
-      selected?.estimated_minutes && since.current !== null
+      !practice && selected?.estimated_minutes && since.current !== null
         ? reviewBoundary(
             current,
             minutes,
@@ -142,7 +145,7 @@ export function usePomodoro(
       );
     }
   }
-  const saveForReload = useEffectEvent(() => {
+  function saveForReload() {
     suspend();
     try {
       if (clock.current && latest.current.started) {
@@ -159,14 +162,15 @@ export function usePomodoro(
     } catch {
       /* The server still receives the last stopwatch sample. */
     }
-  });
+  }
+  const saveOnHide = useEffectEvent(saveForReload);
   useEffect(() => {
     try {
       sessionStorage.removeItem(tabKey);
     } catch {
       /* Optional storage */
     }
-    const save = () => saveForReload();
+    const save = () => saveOnHide();
     window.addEventListener("pagehide", save);
     return () => window.removeEventListener("pagehide", save);
   }, [tabKey]);
@@ -197,10 +201,10 @@ export function usePomodoro(
     update(freshSession(minutes));
   });
   useEffect(() => {
-    if (taskId && (!selected || selected.completed)) {
+    if (store.ready && taskId && (!selected || selected.completed)) {
       finishExternal();
     }
-  }, [taskId, selected]);
+  }, [taskId, selected, store.ready]);
 
   function toggle() {
     const now = Date.now();
@@ -278,6 +282,7 @@ export function usePomodoro(
     session,
     pulse,
     suspend,
+    saveForReload,
     minutes,
     taskId,
     reviewTask: reviewing ? selected : null,

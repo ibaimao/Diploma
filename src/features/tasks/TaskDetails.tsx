@@ -54,6 +54,8 @@ export function TaskDetails({
   return (
     <div className="task-details-overlay">
       <section
+        data-guide="details"
+        data-task-id={task.id}
         className="task-details"
         role="dialog"
         aria-label="Карточка задачи"
@@ -64,7 +66,11 @@ export function TaskDetails({
         <div className="task-details-body">
           <div className="day-heading">
             <h2>{task.title}</h2>
-            <button className="action-pill action-blue" onClick={onEdit}>
+            <button
+              data-guide="edit"
+              className="action-pill action-blue"
+              onClick={onEdit}
+            >
               Редактировать
             </button>
             <button

@@ -1,3 +1,4 @@
+import { KeepInPlan, useResumedPage } from "../tutorial/context";
 import { LimitedTextField } from "../../shared/ui/LimitedTextField";
 import { titleLimit } from "../../shared/textLimits";
 import { useEffect, useRef, useState } from "react";
@@ -108,9 +109,10 @@ export function EventEditor({
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const draft = useResumedPage()?.draft;
   const [confirming, setConfirming] = useState(false);
   const [repeat, setRepeat] = useState(
-    event?.weekly ? "weekly" : event?.yearly ? "yearly" : "",
+    draft?.repeat ?? (event?.weekly ? "weekly" : event?.yearly ? "yearly" : ""),
   );
   const [error, setError] = useState("");
   useEffect(() => {
@@ -123,6 +125,7 @@ export function EventEditor({
       ref={dialog}
       className="task-dialog"
       onCancel={onClose}
+      data-guide="event-form"
       aria-label="Фиксированное событие"
     >
       <button
@@ -157,7 +160,7 @@ export function EventEditor({
         <LimitedTextField
           name="title"
           label="Название"
-          value={event?.title ?? ""}
+          value={draft?.title ?? event?.title ?? ""}
           limit={titleLimit}
         />
         <label>
@@ -166,16 +169,24 @@ export function EventEditor({
             name="date"
             type="date"
             required
-            defaultValue={event?.date ?? day}
+            defaultValue={draft?.date ?? event?.date ?? day}
           />
         </label>
         <label>
           Начало
-          <input name="start" type="time" defaultValue={event?.start} />
+          <input
+            name="start"
+            type="time"
+            defaultValue={draft?.start ?? event?.start}
+          />
         </label>
         <label>
           Окончание
-          <input name="end" type="time" defaultValue={event?.end} />
+          <input
+            name="end"
+            type="time"
+            defaultValue={draft?.end ?? event?.end}
+          />
         </label>
         <label className="editor-toggle">
           <input
@@ -198,6 +209,7 @@ export function EventEditor({
         {(event?.weekly || event?.yearly) && (
           <p>Изменения применятся ко всей серии.</p>
         )}
+        {!event && <KeepInPlan />}
         <div className="editor-actions">
           {event && (
             <button
@@ -208,7 +220,9 @@ export function EventEditor({
               Удалить событие
             </button>
           )}
-          <button className="action-pill action-green">Сохранить</button>
+          <button data-guide="save-event" className="action-pill action-green">
+            Сохранить
+          </button>
         </div>
         {error && <p role="alert">{error}</p>}
       </form>

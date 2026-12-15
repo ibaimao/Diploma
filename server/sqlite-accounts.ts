@@ -18,6 +18,7 @@ import {
   limited,
   loginFields,
   profileFields,
+  tutorialStep,
   validateRegistration,
   validateRequest,
 } from "./account-http.ts";
@@ -25,7 +26,8 @@ import {
 const sessionCookie = "__Host-planner-local";
 const sessionSeconds = 30 * 86400;
 const loginWindow = 15 * 60 * 1000;
-const profileColumns = "id, login, display_name, avatar, planning_areas";
+const profileColumns =
+  "id, login, display_name, avatar, planning_areas, tutorial";
 const areasColumn =
   "planning_areas TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(planning_areas) AND json_type(planning_areas) = 'array')";
 
@@ -35,7 +37,7 @@ function readProfile(row: Record<string, unknown> | undefined) {
   return { ...profile, planning_areas: JSON.parse(String(planning_areas)) };
 }
 
-function migratePlanningAreas(db: DatabaseSync) {
+function migrateProfile(db: DatabaseSync) {
   db.exec("BEGIN IMMEDIATE");
   try {
     const columns = db.prepare("PRAGMA table_info(accounts)").all();
@@ -46,6 +48,10 @@ function migratePlanningAreas(db: DatabaseSync) {
         WHERE goal IN ('study', 'work', 'daily');
       `);
     }
+    if (!columns.some(({ name }) => name === "tutorial"))
+      db.exec(
+        "ALTER TABLE accounts ADD COLUMN tutorial TEXT NOT NULL DEFAULT 'idle'",
+      );
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -86,8 +92,19 @@ export function openLocalAccounts(file: string) {
     CREATE INDEX IF NOT EXISTS login_attempts_ip ON login_attempts(ip, attempted_at);
   `);
   try {
-    migratePlanningAreas(db);
+    migrateProfile(db);
     initGame(db);
+    // In the same statement as registration. Never backfill existing accounts.
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS planner_welcome AFTER INSERT ON accounts
+      BEGIN
+        UPDATE accounts SET tutorial='welcome' WHERE id=NEW.id;
+        INSERT INTO game_wallets(account_id,balance,progress,inventory,equipped,clock)
+          VALUES(NEW.id,20,'{}','[]','{}','null');
+        INSERT INTO game_operations(account_id,operation_key,amount)
+          VALUES(NEW.id,'welcome',20);
+      END;
+    `);
   } catch (error) {
     db.close();
     throw error;
@@ -135,11 +152,18 @@ export function openLocalAccounts(file: string) {
       setSession(headers, "", 0);
       return {};
     }
-    if (action === "profile" || action === "game") {
+    if (action === "profile" || action === "game" || action === "tutorial") {
       const current = profile();
       if (!current) throw new AccountError(401, "Войдите ещё раз.");
       const id = String(current.id);
       if (action === "game") return localGame(db, id, body.values, now);
+      if (action === "tutorial") {
+        db.prepare("UPDATE accounts SET tutorial=? WHERE id=?").run(
+          tutorialStep(field, id),
+          id,
+        );
+        return {};
+      }
       const { display_name, avatar, planning_areas } = profileFields(body, id);
       return {
         profile: readProfile(

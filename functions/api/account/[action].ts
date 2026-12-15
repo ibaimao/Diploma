@@ -14,6 +14,7 @@ import {
   limited,
   loginFields,
   profileFields,
+  tutorialStep,
   validateRegistration,
   validateRequest,
 } from "../../../server/account-http.ts";
@@ -173,6 +174,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
     }
     case "session":
     case "game":
+    case "tutorial":
     case "profile": {
       const getProfile = async (jwt: string) => {
         // Always provide the user's token here: profile access goes through PostgREST RLS.
@@ -211,7 +213,13 @@ async function account({ request, params, env }: Context, headers: Headers) {
           accessToken: async () => jwt,
         });
         const table = scoped.from("profiles");
-        const columns = "id,login,display_name,avatar,planning_areas";
+        const columns = "id,login,display_name,avatar,planning_areas,tutorial";
+        if (action === "tutorial")
+          return table
+            .update({ tutorial: tutorialStep(field, owner) })
+            .eq("id", owner)
+            .select("id")
+            .single();
         if (action === "session")
           return table.select(columns).eq("id", owner).single();
         return table
@@ -228,6 +236,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
         result = await getProfile(token);
       }
       if (result.error) throw result.error;
+      if (action === "tutorial") return {};
       if (action === "game" && result.data) return result.data;
       return { profile: result.data };
     }

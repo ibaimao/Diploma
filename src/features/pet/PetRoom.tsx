@@ -6,7 +6,7 @@ import { RoomIllustration } from "./RoomIllustration";
 export function PetRoom({ items }: { items: Item[] }) {
   const now = useLocalNow();
   return (
-    <aside className="pet-room" aria-label="Комната питомца">
+    <aside data-guide="room" className="pet-room" aria-label="Комната питомца">
       <RoomIllustration items={items} />
       <div className="room-date" aria-label={now.toLocaleString("ru-RU")}>
         <span>

@@ -12,10 +12,12 @@ function Portrait({ profile }: { profile: Profile }) {
 export function AccountMenu({
   profile,
   edit,
+  tutorial,
   logout,
 }: {
   profile: Profile;
   edit: () => void;
+  tutorial: () => void;
   logout: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -63,6 +65,15 @@ export function AccountMenu({
           </div>
           <button disabled={busy} onClick={edit}>
             Изменить профиль
+          </button>
+          <button
+            disabled={busy}
+            onClick={() => {
+              setOpen(false);
+              tutorial();
+            }}
+          >
+            Пройти обучение
           </button>
           <button
             disabled={busy}

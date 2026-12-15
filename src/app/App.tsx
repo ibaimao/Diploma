@@ -1,4 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { Tutorial } from "../features/tutorial/context";
+import { Guide } from "../features/tutorial/Guide";
+import { initialSection } from "../features/tutorial/steps";
+import { useContext, useState, type ReactNode } from "react";
 import { Navigation } from "./Navigation";
 import type { Section } from "./Navigation";
 import { TasksPanel } from "../features/tasks/TasksPanel";
@@ -30,19 +33,31 @@ export function App({
   account,
   accountId,
 }: {
-  account?: (beforeLogout: () => Promise<void>) => ReactNode;
+  account?: (
+    beforeLogout: () => Promise<void>,
+    tutorial: () => void,
+  ) => ReactNode;
   accountId?: string;
 }) {
   const storage = usePlannerStorage();
+  const { run, replay } = useContext(Tutorial);
   const [reveal, setReveal] = useState<{
     id: string;
     day: string | null;
   } | null>(null);
-  const [section, setSection] = useState<Section>("tasks");
+  const [section, setSection] = useState<Section>(() =>
+    run ? initialSection(run.initial) : "tasks",
+  );
   const [preview, tryOn] = useState<Item | null>(null);
   const game = useGame(accountId, section === "shop" || section === "rewards");
-  const taskStore = useTasks(game.created);
-  const pomodoro = usePomodoro(taskStore, accountId ? game.report : undefined);
+  const taskStore = useTasks((id) => {
+    if (!run?.practice.isExample(id)) game.created(id);
+  });
+  const pomodoro = usePomodoro(
+    taskStore,
+    accountId && !run ? game.report : undefined,
+    !!run,
+  );
   const outfit =
     game.view?.items.filter(
       (item) =>
@@ -53,7 +68,11 @@ export function App({
   const [selection, setSelection] = useState<{
     id: string;
     edit: boolean;
-  } | null>(null);
+  } | null>(
+    run?.initial === "first-update" && run.practice.ids.first
+      ? { id: run.practice.ids.first, edit: true }
+      : null,
+  );
   const task = taskStore.tasks.find((item) => item.id === selection?.id);
   function navigate(next: Section) {
     setSelection(null);
@@ -124,10 +143,16 @@ export function App({
           планировать задачи. В комнате показана иллюстрация кота. Таймер
           Pomodoro помогает чередовать работу и перерывы.
         </p>
-        {account?.(() => {
-          pomodoro.suspend();
-          return game.flush();
-        })}
+        {account?.(
+          () => {
+            pomodoro.suspend();
+            return game.flush();
+          },
+          () => {
+            pomodoro.saveForReload();
+            replay();
+          },
+        )}
         <Navigation active={section} onSelect={navigate} />
         <div id="main-content" className="workspace" tabIndex={-1}>
           <div
@@ -214,6 +239,16 @@ export function App({
         )}
         <PetRoom items={outfit} />
       </main>
+      {run && run.step !== "finish" && taskStore.ready && (
+        <Guide
+          run={run}
+          section={section}
+          tasks={taskStore.tasks}
+          timer={pomodoro}
+          view={game.view}
+          preview={preview}
+        />
+      )}
     </div>
   );
 }

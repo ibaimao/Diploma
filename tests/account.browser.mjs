@@ -173,6 +173,7 @@ try {
   await page.getByRole("radio", { name: "Лиса" }).check();
   await label("Имя").fill("Алиса");
   await button("Сохранить профиль").click();
+  await button("Пропустить обучение").click();
   await button("Аккаунт").waitFor();
   assert.deepEqual((await session()).planning_areas, []);
   // Both RLS and the device namespace are exercised with a second account below.
@@ -213,6 +214,7 @@ try {
   await page.setViewportSize({ width: 320, height: 640 });
   await areasHidden();
   await button("Сохранить профиль").click();
+  await button("Пропустить обучение").click();
   await button("Аккаунт").waitFor();
   const second = await session();
   assert.notEqual(second.id, first.id);

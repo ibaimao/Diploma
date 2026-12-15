@@ -12,6 +12,7 @@ export interface Profile {
   display_name: string;
   avatar: keyof typeof portraits | null;
   planning_areas: PlanningArea[];
+  tutorial?: string;
 }
 export async function accountRequest(
   action: string,

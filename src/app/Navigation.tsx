@@ -21,6 +21,7 @@ export function Navigation({
       {items.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
+          data-guide={"nav-" + id}
           className={`nav-button nav-button--${id}${active === id ? " nav-button--active" : ""}`}
           onClick={() => onSelect(id)}
           aria-current={active === id ? "page" : undefined}

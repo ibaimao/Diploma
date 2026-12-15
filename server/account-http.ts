@@ -22,9 +22,15 @@ export function cookie(request: Request, name: string) {
 
 export function validateRequest(request: Request, action: string) {
   if (
-    !["session", "game", "profile", "register", "login", "logout"].includes(
-      action,
-    )
+    ![
+      "session",
+      "game",
+      "tutorial",
+      "profile",
+      "register",
+      "login",
+      "logout",
+    ].includes(action)
   )
     throw new AccountError(404, "Действие не найдено.");
   if (request.method !== (action === "session" ? "GET" : "POST"))
@@ -71,6 +77,15 @@ export function validateRegistration(password: string, repeat: string) {
     throw new AccountError(400, "Введите не менее 8 символов пароля.");
   if (password !== repeat)
     throw new AccountError(400, "Пароли должны совпадать.");
+}
+
+export function tutorialStep(field: Field, owner: string) {
+  if (field("id") !== owner)
+    throw new AccountError(409, "Аккаунт изменился. Обновите страницу.");
+  const step = field("step");
+  if (!/^[a-z][a-z0-9-]{0,47}$/.test(step))
+    throw new AccountError(400, "Проверьте этап обучения.");
+  return step;
 }
 
 export function profileFields(

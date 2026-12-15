@@ -1,0 +1,223 @@
+.tutorial-card,
+.tutorial-tip {
+  color: #684728;
+  background: #fffaf0;
+  border: 1px solid #fffdf7;
+  border-radius: 25px;
+  box-shadow:
+    0 7px 25px #51321730,
+    0 2px 6px #735c381c;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  line-height: 1.36;
+  scrollbar-width: thin;
+  scrollbar-color: #b7cba4 transparent;
+  overscroll-behavior: contain;
+}
+.tutorial-card {
+  position: fixed;
+  inset: 0;
+  width: min(535px, calc(100vw - 24px));
+  max-height: calc(100dvh - 26px);
+  margin: auto;
+  padding: clamp(20px, 3vw, 36px);
+  font-size: clamp(17px, 1.42vw, 21px);
+  text-align: center;
+}
+.tutorial-card::backdrop {
+  background: #334c6566;
+  backdrop-filter: blur(3px);
+}
+.tutorial-card > svg {
+  color: #82a073;
+  width: 45px;
+  height: 45px;
+  stroke-width: 1.75;
+}
+.tutorial-card h2 {
+  margin: 4px 0 18px;
+  font-size: clamp(25px, 2.7vw, 34px);
+  line-height: 1.12;
+  color: #486d8b;
+}
+.tutorial-card p {
+  margin: 0 0 15px;
+}
+.tutorial-card p:last-of-type {
+  margin-bottom: 22px;
+}
+.tutorial-card .tour-icon {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+}
+.tutorial-card button,
+.tutorial-tip button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.tutorial-card .tour-primary,
+.tutorial-tip .tour-primary {
+  background: #b7cda5;
+  color: #304c2e;
+  border-radius: 999px;
+  margin: 0 auto;
+  min-height: 46px;
+  padding: 10px 24px;
+  font-size: 1.06em;
+  font-weight: 700;
+  box-shadow: 0 3px 6px #76644520;
+}
+.tutorial-card .tour-link {
+  background: none;
+  margin: 12px auto 0;
+  color: #7a624b;
+  font-size: 0.9em;
+}
+.tutorial-tip .tour-primary {
+  min-height: 34px;
+  padding: 5px 19px;
+  font-size: 1em;
+  margin: 10px 0 0 auto;
+}
+.tutorial-card .tour-icon,
+.tutorial-tip .tour-icon {
+  min-width: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  background: #e4edf6;
+  color: #496e89;
+  border-radius: 11px;
+}
+.tutorial-tip .tour-icon svg,
+.tutorial-card .tour-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.tutorial-tip button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tutorial-tip .tour-primary:enabled:hover,
+.tutorial-card .tour-primary:hover {
+  background: #a5c391;
+}
+.tutorial-tip {
+  text-align: left;
+  position: fixed;
+  z-index: 10001;
+  width: min(340px, calc(100vw - 20px));
+  overflow: auto;
+  padding: 14px 17px 16px;
+  font-size: clamp(16px, 1.28vw, 19px);
+  border-radius: 20px;
+}
+.tutorial-tip .tour-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  text-align: left;
+}
+.tutorial-tip strong {
+  flex: 1;
+  line-height: 1.12;
+  font-size: 1em;
+}
+.tutorial-tip .tour-heading span {
+  font-size: 0.81em;
+  color: #80694c;
+}
+.tutorial-tip p {
+  margin: 0;
+}
+.tutorial-tip progress {
+  display: block;
+  appearance: none;
+  height: 5px;
+  border: 0;
+  width: 100%;
+  border-radius: 8px;
+  margin: 10px 0 11px;
+  overflow: hidden;
+  background: #ebdfc9;
+  accent-color: #87a872;
+}
+.tutorial-tip progress::-webkit-progress-bar {
+  background: #ebdfc9;
+}
+.tutorial-tip progress::-webkit-progress-value {
+  background: #87a872;
+  border-radius: 8px;
+}
+.tutorial-tip progress::-moz-progress-bar {
+  background: #87a872;
+}
+.tour-ring {
+  position: fixed;
+  pointer-events: none;
+  z-index: 10000;
+  border-radius: 14px;
+  border: 3px solid #fff4bc;
+  box-shadow:
+    0 0 0 2px #86a878,
+    0 0 16px 3px #f4e18899,
+    0 0 0 200vmax #304a632b;
+}
+dialog.coached-dialog {
+  inset-block: var(--coach-inset)
+    calc(100dvh - var(--coach-inset) - var(--coach-height));
+  max-height: var(--coach-height);
+  margin-block: auto;
+}
+.task-dialog .tutorial-keep {
+  color: #456444;
+  background: #e6efd9;
+  border-radius: 13px;
+  padding: 10px;
+  margin: 0;
+}
+.task-dialog .tutorial-keep input {
+  appearance: auto;
+  width: 19px;
+  height: 19px;
+  accent-color: #779659;
+}
+.task-dialog .tutorial-keep input:before {
+  display: none;
+}
+@media (max-width: 760px), (max-height: 550px) {
+  .tutorial-tip {
+    padding: 10px 13px 12px;
+    font-size: 16px;
+    line-height: 1.24;
+  }
+  .tutorial-tip progress {
+    margin: 6px 0 8px;
+  }
+  .tutorial-tip .tour-primary {
+    margin-top: 7px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tutorial-tip p,
+  .tutorial-card[open] {
+    animation: tour-enter 0.18s ease-out;
+  }
+  @keyframes tour-enter {
+    from {
+      opacity: 0.55;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
