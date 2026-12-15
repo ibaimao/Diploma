@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AccountError } from "./account-http.ts";
-import { applyGame, gameCommand, type Snapshot } from "./game.ts";
+import { applyGame, creationKey, gameCommand, type Snapshot } from "./game.ts";
 
 export async function cloudGame(
   service: SupabaseClient,
@@ -8,7 +8,7 @@ export async function cloudGame(
   body: Record<string, unknown>,
 ) {
   const command = gameCommand(owner, body);
-  const task = command.action.type === "create" ? command.action.task : null;
+  const task = creationKey(command.action);
   // A concurrent tab may have bought an item or recorded the same creation.
   // Re-evaluate the command on a fresh snapshot after a version conflict.
   for (let attempt = 0; attempt < 5; attempt++) {

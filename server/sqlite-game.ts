@@ -3,16 +3,26 @@ import {
   applyGame,
   emptyWallet,
   gameCommand,
+  creationKey,
   type Snapshot,
   type Wallet,
 } from "./game.ts";
-import { seedGame } from "./gameSeed.ts";
+import { seedGame, wardrobeSeed } from "./gameSeed.ts";
 
 export function initGame(db: DatabaseSync) {
-  db.exec(`
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    // Older catalogues have a CHECK constraint limited to the first three
+    // metrics. Only the template table needs rebuilding, never a user's wallet.
+    const previous = db
+      .prepare("SELECT sql FROM sqlite_master WHERE name='game_quests'")
+      .get();
+    const upgrade = previous && !String(previous.sql).includes("'purchases'");
+    if (upgrade) db.exec("ALTER TABLE game_quests RENAME TO previous_quests");
+    db.exec(`
     CREATE TABLE IF NOT EXISTS game_quests(
       id TEXT PRIMARY KEY, period TEXT NOT NULL CHECK(period IN ('day','week')),
-      metric TEXT NOT NULL CHECK(metric IN ('tasks','minutes','cycles')),
+      metric TEXT NOT NULL CHECK(metric IN ('tasks','minutes','cycles','pomodoros','purchases')),
       title TEXT NOT NULL, target INTEGER NOT NULL CHECK(target>0),
       reward INTEGER NOT NULL CHECK(reward>0), position INTEGER NOT NULL
     ) STRICT;
@@ -40,7 +50,29 @@ export function initGame(db: DatabaseSync) {
       task_id TEXT NOT NULL, PRIMARY KEY(account_id,task_id)
     ) STRICT;
   `);
-  db.exec(seedGame);
+    if (upgrade)
+      db.exec(`
+      INSERT INTO game_quests SELECT * FROM previous_quests;
+      DROP TABLE previous_quests;
+    `);
+    db.exec(seedGame);
+    if (
+      !db
+        .prepare("PRAGMA table_info(game_items)")
+        .all()
+        .some((col) => col.name === "retired")
+    ) {
+      db.exec(`
+        ALTER TABLE game_items ADD COLUMN retired INTEGER NOT NULL DEFAULT 0 CHECK(retired IN (0,1));
+        ALTER TABLE game_items ADD COLUMN is_bowl INTEGER NOT NULL DEFAULT 0 CHECK(is_bowl IN (0,1));
+      `);
+      db.exec(wardrobeSeed);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 function walletFor(db: DatabaseSync, owner: string): Wallet {
@@ -67,6 +99,7 @@ export function localGame(
 ) {
   const command = gameCommand(owner, body);
   const { action } = command;
+  const key = creationKey(action);
   db.exec(action.type === "state" ? "BEGIN" : "BEGIN IMMEDIATE");
   try {
     const snapshot: Snapshot = {
@@ -78,16 +111,16 @@ export function localGame(
         .all() as unknown as Snapshot["quests"],
       items: db
         .prepare(
-          "SELECT id,category,name,price,art FROM game_items ORDER BY position,id",
+          "SELECT id,category,name,price,art,retired,is_bowl FROM game_items ORDER BY position,id",
         )
         .all() as unknown as Snapshot["items"],
       counted:
-        action.type === "create" &&
+        key !== null &&
         !!db
           .prepare(
             "SELECT 1 FROM game_creations WHERE account_id=? AND task_id=?",
           )
-          .get(owner, action.task),
+          .get(owner, key),
     };
     const { view, changes } = applyGame(snapshot, command, now);
     if (changes) {

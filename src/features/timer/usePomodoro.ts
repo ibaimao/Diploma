@@ -1,4 +1,4 @@
-import { startClock } from "./workClock";
+import { readSuspended, startClock } from "./workClock";
 import type { TimerReport } from "../../shared/game";
 import { usePlannerStorage } from "../../shared/plannerStorage";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -24,9 +24,13 @@ export function usePomodoro(
 ) {
   const storage = usePlannerStorage();
   const [minutes, setMinutes] = useState(() => readDurations(storage));
-  const [session, setSession] = useState(() => freshSession(minutes));
-  const [taskId, setTaskId] = useState<string | null>(null);
-  const [reviewing, setReviewing] = useState(false);
+  const tabKey = storage.key("study-planner.pomodoro.suspended");
+  const [resume] = useState(() => (report ? readSuspended(tabKey) : null));
+  const [session, setSession] = useState(
+    () => resume?.session ?? freshSession(minutes),
+  );
+  const [taskId, setTaskId] = useState<string | null>(resume?.taskId ?? null);
+  const [reviewing, setReviewing] = useState(resume?.reviewing ?? false);
   const latest = useRef(session);
   const audio = useRef<HTMLAudioElement | null>(null);
   // Start of the running interval that has not yet been added to actual_minutes.
@@ -41,9 +45,11 @@ export function usePomodoro(
     });
   }
   const clock = useRef<ReturnType<typeof startClock> | null>(null);
+  if (resume && report && !clock.current && session === resume.session)
+    clock.current = startClock(Date.now(), minutes, report, resume.position);
   function update(next: Session, at = Date.now(), restart = false) {
     if (clock.current) {
-      clock.current(at, !restart && next.endsAt !== null, minutes);
+      clock.current.sample(at, !restart && next.endsAt !== null, minutes);
       if (!next.started || restart) clock.current = null;
     }
     if (!clock.current && report && next.endsAt !== null)
@@ -115,7 +121,7 @@ export function usePomodoro(
     const now = Date.now();
     const current = latest.current;
     if (current.endsAt !== null && sync(now) && current === latest.current)
-      clock.current?.(now, true, minutes);
+      clock.current?.sample(now, true, minutes);
   }
   const heartbeat = useEffectEvent(pulse);
   const checkpoint = useEffectEvent(() => {
@@ -123,24 +129,62 @@ export function usePomodoro(
     pulse();
     if (sync(now)) record(now);
   });
+  function suspend() {
+    const now = Date.now();
+    if (!sync(now)) return;
+    const current = latest.current;
+    if (current.endsAt !== null) {
+      record(now);
+      since.current = null;
+      update(
+        { ...current, remaining: current.endsAt - now, endsAt: null },
+        now,
+      );
+    }
+  }
+  const saveForReload = useEffectEvent(() => {
+    suspend();
+    try {
+      if (clock.current && latest.current.started) {
+        sessionStorage.setItem(
+          tabKey,
+          JSON.stringify({
+            session: latest.current,
+            position: clock.current.position(),
+            taskId,
+            reviewing,
+          }),
+        );
+      } else sessionStorage.removeItem(tabKey);
+    } catch {
+      /* The server still receives the last stopwatch sample. */
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(tabKey);
+    } catch {
+      /* Optional storage */
+    }
+    const save = () => saveForReload();
+    window.addEventListener("pagehide", save);
+    return () => window.removeEventListener("pagehide", save);
+  }, [tabKey]);
   // Account changes unmount the planner while the browser stays open.
   useEffect(() => () => checkpoint(), []);
   useEffect(() => {
     if (session.endsAt === null) return;
     const tick = () => onClock();
-    const onHide = () => checkpoint();
-    const onVisibility = () => (document.hidden ? onHide() : tick());
+    const onVisibility = () => (document.hidden ? checkpoint() : heartbeat());
     const wait = Math.max(1, session.endsAt - Date.now());
     const interval = window.setInterval(tick, wait);
     const checkpoints = window.setInterval(heartbeat, 15000);
     window.addEventListener("focus", tick);
-    window.addEventListener("pagehide", onHide);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.clearInterval(interval);
       window.clearInterval(checkpoints);
       window.removeEventListener("focus", tick);
-      window.removeEventListener("pagehide", onHide);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [session.endsAt]);
@@ -227,12 +271,13 @@ export function usePomodoro(
       throw new Error("Не удалось сохранить время задачи.");
     storage.setItem(settingsKey, JSON.stringify(next));
     if (!latest.current.started) update(freshSession(next));
-    clock.current?.(Date.now(), latest.current.endsAt !== null, next);
+    clock.current?.sample(Date.now(), latest.current.endsAt !== null, next);
     setMinutes(next);
   }
   return {
     session,
     pulse,
+    suspend,
     minutes,
     taskId,
     reviewTask: reviewing ? selected : null,

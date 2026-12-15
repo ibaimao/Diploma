@@ -1,4 +1,4 @@
-import { Cat, Check, ChevronLeft, ChevronRight, Shirt, X } from "lucide-react";
+import { Cat, Check, ChevronDown, ChevronUp, Shirt, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Category, GameView, Item } from "../../shared/game";
 import type { useGame } from "./useGame";
@@ -183,7 +183,25 @@ function ConfirmPurchase({
   );
 }
 
-const pageSize = 6;
+const standardNames: Record<Category, string> = {
+  coat: "Стандартный окрас",
+  hat: "Без головного убора",
+  neck: "Без украшения",
+  clothes: "Без одежды",
+  room: "Стандартная миска",
+};
+
+// An empty slot is always available, even for an account with no purchases.
+// Its preview hides only this slot. Saving it uses the regular remove action.
+function standardOption(category: Category): Item {
+  return {
+    category,
+    id: "standard:" + category,
+    art: "standard",
+    name: standardNames[category],
+    price: 0,
+  };
+}
 function Shop({
   game,
   view,
@@ -191,11 +209,31 @@ function Shop({
   tryOn,
 }: TryOn & { game: Game; view: GameView }) {
   const [category, setCategory] = useState<Category>("coat");
-  const [page, setPage] = useState(0);
   const [purchase, setPurchase] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
-  const items = view.items.filter((i) => i.category === category);
-  const pages = Math.ceil(items.length / pageSize);
+  const grid = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState<"none" | "down" | "up">("none");
+  useEffect(() => {
+    const node = grid.current!;
+    function measure() {
+      const bottom = node.scrollHeight - node.clientHeight;
+      setScroll(
+        bottom <= 1 ? "none" : node.scrollTop >= bottom - 1 ? "up" : "down",
+      );
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    node.addEventListener("scroll", measure);
+    return () => {
+      node.removeEventListener("scroll", measure);
+      observer.disconnect();
+    };
+  }, [category, view.items.length]);
+  const standard = standardOption(category);
+  const items = [
+    standard,
+    ...view.items.filter((i) => i.category === category),
+  ];
   const equipped = view.equipped[category];
   async function change(action: Parameters<Game["send"]>[0]) {
     setBusy(true);
@@ -223,7 +261,6 @@ function Shop({
             aria-pressed={category === key}
             onClick={() => {
               setCategory(key);
-              setPage(0);
               tryOn(null);
             }}
           >
@@ -231,10 +268,18 @@ function Shop({
           </button>
         ))}
       </div>
-      <div className="products">
-        {items.slice(page * pageSize, (page + 1) * pageSize).map((item) => {
-          const selected = equipped === item.id;
-          const owned = view.inventory.includes(item.id);
+      <div
+        className="products"
+        ref={grid}
+        key={category}
+        tabIndex={0}
+        role="region"
+        aria-label={categories[category]}
+      >
+        {items.map((item) => {
+          const base = item === standard;
+          const selected = base ? !equipped : equipped === item.id;
+          const owned = base || view.inventory.includes(item.id);
           const trying = preview?.id === item.id;
           return (
             <article
@@ -248,7 +293,20 @@ function Shop({
                 title={item.name}
                 onClick={() => tryOn(trying ? null : item)}
               >
-                <ProductArt item={item} />
+                {base ? (
+                  <span className="standard-option">
+                    {category === "coat" || category === "room" ? (
+                      <ProductArt item={item} />
+                    ) : (
+                      <span className="empty-slot">
+                        <CategoryIcon category={category} />
+                      </span>
+                    )}
+                    <span>{item.name}</span>
+                  </span>
+                ) : (
+                  <ProductArt item={item} />
+                )}
               </button>
               <button
                 disabled={busy || selected}
@@ -260,7 +318,11 @@ function Shop({
                 }
                 onClick={() =>
                   owned
-                    ? void change({ type: "equip", item: item.id })
+                    ? void change(
+                        base
+                          ? { type: "remove", category }
+                          : { type: "equip", item: item.id },
+                      )
                     : setPurchase(item)
                 }
               >
@@ -282,32 +344,24 @@ function Shop({
         })}
       </div>
       <div className="shop-footer">
-        {pages > 1 && (
-          <div className="shop-pages">
-            <button
-              aria-label="Предыдущая страница"
-              disabled={!page}
-              onClick={() => {
-                setPage(page - 1);
-                tryOn(null);
-              }}
-            >
-              <ChevronLeft />
-            </button>
-            {page + 1} / {pages}
-            <button
-              aria-label="Следующая страница"
-              disabled={page + 1 >= pages}
-              onClick={() => {
-                setPage(page + 1);
-                tryOn(null);
-              }}
-            >
-              <ChevronRight />
-            </button>
-          </div>
+        {!preview && scroll !== "none" && (
+          <button
+            className="shop-scroll"
+            aria-label={
+              scroll === "down" ? "Показать ещё предметы" : "В начало категории"
+            }
+            onClick={() => {
+              const node = grid.current!;
+              node.scrollTo({
+                top: scroll === "down" ? node.scrollTop + node.clientHeight : 0,
+                behavior: "smooth",
+              });
+            }}
+          >
+            {scroll === "down" ? <ChevronDown /> : <ChevronUp />}
+          </button>
         )}
-        {preview ? (
+        {preview && (
           <button
             className="end-preview"
             onClick={() => tryOn(null)}
@@ -316,15 +370,6 @@ function Shop({
             <span>Примерка · {preview.name}</span>
             <X aria-hidden="true" />
           </button>
-        ) : (
-          equipped && (
-            <button
-              disabled={busy}
-              onClick={() => void change({ type: "remove", category })}
-            >
-              Вернуть исходный вид
-            </button>
-          )
         )}
       </div>
       {purchase && (

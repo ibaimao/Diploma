@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { seedGame } from "../server/gameSeed.ts";
+import { initGame, localGame } from "../server/sqlite-game.ts";
+import { seedGame, wardrobeSeed } from "../server/gameSeed.ts";
 import { openLocalAccounts } from "../server/sqlite-accounts.ts";
 
 const origin = "http://localhost:5173";
@@ -227,10 +228,10 @@ test("Game transactions survive restarts, reject foreign accounts and never doub
   assert.equal((await b.request("state", { zone: "foo" })).status, 400);
   const initial = await a.game();
   assert.equal(initial.balance, 0);
-  assert.equal(initial.quests.length, 8);
+  assert.equal(initial.quests.length, 9);
   assert.deepEqual(
     initial.quests.map((q) => q.reward),
-    [10, 20, 40, 50, 70, 100, 150, 200],
+    [10, 20, 40, 50, 70, 100, 150, 200, 5],
   );
   assert.equal(new Set(initial.items.map((i) => i.category)).size, 5);
   for (const category of ["hat", "coat", "neck", "clothes", "room"])
@@ -256,15 +257,17 @@ test("Game transactions survive restarts, reject foreign accounts and never doub
   ]);
   db.reopen();
   const after = await a.game();
-  assert.equal(after.balance, 0);
+  assert.equal(after.balance, 5);
+  assert.equal(progress(after, "week-accessory"), 1);
   assert.deepEqual(after.inventory, ["santa"]);
   assert.deepEqual(after.equipped, { hat: "santa" });
   assert.deepEqual(await b.game(), initial);
   for (let i = 0; i < 6; i++) await a.game("create", { task: "t" + i });
-  assert.equal((await a.game()).balance, 70);
-  assert.equal((await a.game("buy", { item: "sky" })).balance, 40);
+  assert.equal((await a.game()).balance, 75);
+  assert.equal((await a.request("buy", { item: "sky" })).status, 404);
+  assert.equal((await a.game("buy", { item: "pompom" })).balance, 45);
   const reused = await a.game("equip", { item: "santa" });
-  assert.equal(reused.balance, 40);
+  assert.equal(reused.balance, 45);
   assert.deepEqual(reused.equipped, { hat: "santa" });
   assert.deepEqual((await a.game("remove", { category: "hat" })).equipped, {});
   const check = new DatabaseSync(db.file, { readOnly: true });
@@ -276,7 +279,7 @@ test("Game transactions survive restarts, reject foreign accounts and never doub
       .all(a.id);
     assert.deepEqual(
       ops.map((op) => op.amount),
-      [10, -10, 70, -30],
+      [10, -10, 5, 70, -30],
     );
   } finally {
     check.close();
@@ -418,12 +421,20 @@ test("SQLite and PostgreSQL have the same default catalogue and support addition
     "utf8",
   );
   assert(migration.includes(seedGame.trim()));
+  const wardrobe = readFileSync(
+    new URL(
+      "../supabase/migrations/20261215000100_wardrobe.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert(wardrobe.includes(wardrobeSeed.trim()));
   const db = fixture(t);
   const { game } = await player(db);
   const admin = new DatabaseSync(db.file);
   try {
     admin.exec(`insert into game_quests values('bonus','day','tasks','Бонус',2,5,9);
-      insert into game_items values('test','hat','Новая шапка',15,'/cosmetics/new.svg',40);`);
+      insert into game_items(id,category,name,price,art,position) values('test','hat','Новая шапка',15,'/cosmetics/new.svg',40);`);
     await game("create", { task: "abc" });
     const state = await game("create", { task: "def" });
     assert.equal(progress(state, "bonus"), 2);
@@ -438,4 +449,193 @@ test("SQLite and PostgreSQL have the same default catalogue and support addition
   } finally {
     admin.close();
   }
+});
+
+test("Existing wallets retain hidden items, custom templates, progress and the original purchase ledger", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(`create table accounts(id text primary key);
+ insert into accounts values ('owner'),('other');
+ create table game_items(id text primary key,category text,name text,price integer,art text,position integer);
+ create table game_quests(id text primary key,period text,metric text check(metric in ('tasks','minutes','cycles')),title text,target integer,reward integer,position integer);
+ ${seedGame}
+ insert into game_quests values ('custom','day','tasks','Ещё одно',2,3,20);
+ create table game_wallets(account_id text primary key,balance integer,progress text,inventory text,equipped text,clock text);
+ insert into game_wallets values ('owner',220,'{"week:2026-12-14":{"tasks":4,"workMs":60000,"cycles":1,"earned":[]}}',
+ '["sky","lilac","jade"]','{"hat":"sky","neck":"jade"}','null');
+ create table game_operations(account_id text, operation_key text, amount integer,created_at text default current_timestamp,primary key(account_id,operation_key));
+ insert into game_operations values ('owner','purchase:sky',-30,'2026-12-03');`);
+  initGame(db);
+  initGame(db);
+  const act = (id, type = "state", item) =>
+    localGame(
+      db,
+      id,
+      { id, type, item, zone: "UTC" },
+      Date.parse("2026-12-15T12:00Z"),
+    );
+  const owner = act("owner"),
+    other = act("other");
+  assert.deepEqual(owner.equipped, { hat: "sky", neck: "jade" });
+  assert.deepEqual(owner.inventory, ["sky", "lilac", "jade"]);
+  assert.equal(owner.balance, 220);
+  for (const id of owner.inventory) {
+    assert(owner.items.some((it) => it.id === id));
+    assert(!other.items.some((it) => it.id === id));
+    assert.throws(() => act("other", "buy", id), /не найден/);
+  }
+  assert.equal(progress(owner, "week-tasks"), 4);
+  assert.equal(progress(owner, "week-accessory"), 0);
+  assert.equal(progress(owner, "custom"), 0);
+  assert.deepEqual(act("owner", "equip", "lilac").equipped, {
+    hat: "lilac",
+    neck: "jade",
+  });
+  assert.equal(db.prepare("select count(*) n from game_operations").get().n, 1);
+  assert.equal(progress(act("owner", "buy", "scarf"), "week-accessory"), 1);
+  assert.equal(act("owner").balance, 185);
+});
+
+test("Weekly purchase only rewards paid new hats, neckwear, clothing or bowls, once per local week", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(
+    "create table accounts(id text primary key);insert into accounts values ('p')",
+  );
+  initGame(db);
+  db.exec("insert into game_wallets values ('p',1000,'{}','[]','{}','null')");
+  let now = Date.parse("2026-12-13T23:59:59+05:45");
+  const act = (type, item) =>
+    localGame(
+      db,
+      "p",
+      { type, item, id: "p", zone: "Asia/Kathmandu", category: "hat" },
+      now,
+    );
+  for (const id of ["ginger", "fish", "garland", "yarn"])
+    assert.equal(progress(act("buy", id), "week-accessory"), 0);
+  assert.equal(progress(act("remove"), "week-accessory"), 0);
+  const start = act("state").balance;
+  const first = act("buy", "santa");
+  assert.equal(first.balance, start - 10 + 5);
+  assert.equal(progress(first, "week-accessory"), 1);
+  assert.equal(act("buy", "santa").balance, first.balance);
+  assert.equal(act("buy", "pompom").balance, first.balance - 30);
+  now += 1000;
+  assert.equal(progress(act("equip", "santa"), "week-accessory"), 0);
+  assert.equal(progress(act("buy", "santa"), "week-accessory"), 0);
+  for (const [item, price] of [
+    ["bow", 40],
+    ["mint", 30],
+    ["moon", 40],
+  ]) {
+    const before = act("state");
+    assert.equal(progress(before, "week-accessory"), 0);
+    const purchase = act("buy", item);
+    assert.equal(purchase.balance, before.balance - price + 5);
+    assert.equal(progress(purchase, "week-accessory"), 1);
+    now += 7 * 86400000;
+  }
+  assert.deepEqual(act("state").equipped, {
+    coat: "ginger",
+    hat: "santa",
+    neck: "bow",
+    clothes: "mint",
+    room: "moon",
+  });
+  assert.equal(
+    db
+      .prepare(
+        "select count(*) n from game_operations where operation_key like '%:week-accessory'",
+      )
+      .get().n,
+    4,
+  );
+});
+
+test("A single work interval feeds every daily and weekly goal; no partial Pomodoro or replay", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-12-15T10:00Z"),
+  });
+  const db = fixture(t),
+    { game } = await player(db);
+  const admin = new DatabaseSync(db.file);
+  admin.exec(`insert into game_quests values ('rounds','day','pomodoros','Раунды',8,20,10),
+ ('weekly-rounds','week','pomodoros','Раунды',12,40,11)`);
+  admin.close();
+  const begin = {
+    run: "first",
+    minutes: settings,
+    sequence: 0,
+    at: Date.now(),
+    elapsed: 0,
+    running: true,
+  };
+  await game("begin", begin);
+  t.mock.timers.tick(12 * minute + 30000);
+  const early = {
+    ...begin,
+    sequence: 1,
+    at: Date.now(),
+    elapsed: 12 * minute + 30000,
+    running: false,
+  };
+  const first = await game("timer", early);
+  assert.equal(progress(first, "rounds"), 0);
+  for (const key of ["day-30", "day-60", "week-180", "week-360"])
+    assert.equal(progress(first, key), 12);
+  const tick = stopwatch(game, t);
+  await tick();
+  const after = await tick(25);
+  assert.equal(progress(after, "day-30"), 30);
+  for (const key of ["day-60", "week-180", "week-360"])
+    assert.equal(progress(after, key), 37);
+  for (const key of ["rounds", "weekly-rounds"])
+    assert.equal(progress(after, key), 1);
+  await game("begin", begin);
+  await game("timer", early);
+  assert.deepEqual(await tick(5), after);
+  const full = await tick(85, false);
+  for (const key of ["rounds", "weekly-rounds"])
+    assert.equal(progress(full, key), 4);
+  for (const key of ["day-cycle", "week-cycles"])
+    assert.equal(progress(full, key), 1);
+  assert.equal(progress(full, "week-360"), 112);
+  assert.equal(full.balance, 110);
+});
+
+test("Queued pause and resume retain their original order if the whole queue arrives at once", async (t) => {
+  const at = Date.parse("2026-12-15T10:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now: at });
+  const { game } = await player(fixture(t));
+  const run = "delayed",
+    minutes = settings;
+  await game("begin", {
+    at,
+    run,
+    minutes,
+    running: true,
+    sequence: 0,
+    elapsed: 0,
+  });
+  t.mock.timers.tick(50 * minute);
+  for (const [sequence, wall, running, work] of [
+    [1, 10, false, 10],
+    [2, 35, true, 10],
+    [3, 50, false, 25],
+  ]) {
+    await game("timer", {
+      run,
+      minutes,
+      sequence,
+      running,
+      at: at + wall * minute,
+      elapsed: work * minute,
+    });
+  }
+  const state = await game();
+  for (const key of ["day-30", "day-60", "week-180", "week-360"])
+    assert.equal(progress(state, key), 25);
+  assert.equal(state.balance, 0);
 });

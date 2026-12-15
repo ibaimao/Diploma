@@ -123,7 +123,7 @@ test("The pet room shows the supplied cat picture with a text alternative", () =
   const pictures = container.querySelectorAll(".pet-room img");
   assert.equal(pictures.length, 1);
   assert.match(pictures[0].getAttribute("src"), /cat-room.*\.jpg$/);
-  assert.match(pictures[0].alt, /Кот в красной шапке/);
+  assert.match(pictures[0].alt, /Кот сидит у окна/);
 });
 
 for (const label of [

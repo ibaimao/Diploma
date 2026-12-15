@@ -1,229 +1,16 @@
+import { Fur, StandardBowl } from "./Fur";
+import { Clothes } from "./Clothes";
 import type { Category, Item } from "../../shared/game";
 
 // All layers use the original room's coordinates. The store knows only an
 // asset key and a slot. The renderer owns the geometry, palette and draw order.
 const frames: Record<Category, string> = {
-  coat: "0 0 220 210",
-  hat: "88 284 555 490",
-  neck: "175 709 423 309",
-  clothes: "118 715 460 352",
+  coat: "56 425 580 700",
+  hat: "56 280 601 507",
+  neck: "175 703 423 322",
+  clothes: "84 724 511 366",
   room: "530 967 464 330",
 };
-const coats: Record<string, string[]> = {
-  ginger: ["#ffcc85", "#ec8738", "#fff1d2"],
-  silver: ["#d2c8bc", "#a59b99", "#fff9ef"],
-  smoke: ["#857875", "#625556", "#aa9790"],
-  cream: ["#ffe7bf", "#eec894", "#fff4df"],
-  tuxedo: ["#534b49", "#393539", "#fff6e8"],
-  tabby: ["#d4aa87", "#a37255", "#efd3b2"],
-};
-
-function Kitten({ art }: { art: string }) {
-  const [fur, spot, belly] = coats[art];
-  return (
-    <g
-      stroke="#865237"
-      strokeOpacity=".40"
-      strokeWidth="3"
-      strokeLinejoin="round"
-    >
-      <path
-        fill={fur}
-        d="M92 179Q51 206 25 174C-3 138 24 108 42 129C54 141 32 162 76 150Z"
-      />
-      <path
-        fill={spot}
-        stroke="none"
-        d="M15 151Q32 132 46 145Q48 163 66 155L71 184Q19 199 15 151"
-      />
-      <path
-        fill={fur}
-        d="M90 95Q45 125 60 171Q61 197 96 190Q113 203 134 191Q170 200 162 181Q183 142 147 99Z"
-      />
-      <path
-        fill={belly}
-        stroke="none"
-        d="M126 104Q91 125 103 170L91 187Q113 198 133 188Q169 197 158 178Q169 125 148 105Z"
-      />
-      <path
-        stroke="none"
-        fill={spot}
-        d="M84 107Q47 141 66 165Q97 159 99 118Z"
-      />
-      <path
-        fill="none"
-        strokeLinecap="round"
-        d="M110 160Q106 179 98 190M136 167L133 190M151 167Q144 180 155 185"
-      />
-      <g transform="rotate(-13 121 75)">
-        <path
-          fill={art === "tuxedo" ? belly : fur}
-          d="M61 79Q42 35 64 12Q71 5 102 30Q126 23 144 32Q180 2 185 26L181 71Q203 114 142 119Q59 127 61 79Z"
-        />
-        <path
-          stroke="none"
-          fill={spot}
-          d="M61 79Q44 32 66 13L103 31L121 27Q115 93 71 102Z"
-        />
-        <path
-          stroke="none"
-          fill={spot}
-          d="M133 29L145 33Q188 -5 182 46L180 70L185 86Q146 86 133 29"
-        />
-        <path
-          fill="#f3a488"
-          stroke="none"
-          d="M65 49Q57 11 88 34ZM158 37Q182 11 175 56Z"
-        />
-        <path
-          fill={belly}
-          stroke="none"
-          d="M86 103Q114 98 131 65Q151 91 184 90Q175 118 130 118Q94 116 86 103"
-        />
-        {art === "tabby" && (
-          <path
-            fill={spot}
-            stroke="none"
-            d="M101 33q23 46 15-3l8-2q13 48 11 2L117 27Z"
-          />
-        )}
-        {[98, 157].map((x) => (
-          <g key={x}>
-            <ellipse
-              cx={x}
-              cy="77"
-              rx="17"
-              ry="17"
-              fill="#fffcf6"
-              stroke="none"
-            />
-            <circle cx={x + 3} cy="76" r="13.5" fill="#291e19" stroke="none" />
-            <circle cx={x + 8} cy="69" r="4.3" fill="white" stroke="none" />
-          </g>
-        ))}
-        <path d="M121 84q7-6 14 0l-7 6Z" fill="#bd5c40" stroke="#9e472c" />
-        <path
-          d="M116 92q6 7 12-3q4 8 11 2"
-          fill="none"
-          stroke="#9e472c"
-          strokeLinecap="round"
-        />
-        <path
-          d="M83 94l-30 6m29-1-24 10m119-21 25-2m-26 8 24 3"
-          fill="none"
-          strokeOpacity=".8"
-          strokeLinecap="round"
-        />
-      </g>
-    </g>
-  );
-}
-
-function Scarf() {
-  return (
-    <path
-      fill="#71894c"
-      d="M248 789Q404 813 520 742Q538 732 533 764Q554 798 515 835Q502 859 437 871L422 971Q411 1023 392 984Q379 1008 370 979Q347 1000 340 969Q292 1007 352 871Q212 845 248 789Z"
-    />
-  );
-}
-function Coat({ art }: { art: string }) {
-  const [fur, spot, belly] = coats[art];
-  return (
-    <>
-      <path
-        fill={belly}
-        d="M197 926Q100 963 89 843Q83 762 151 762Q211 765 180 809Q145 868 225 872Z"
-      />
-      <path
-        fill={fur}
-        d="M91 825Q129 800 169 822Q154 885 222 871L199 924Q88 967 91 825"
-      />
-      <path
-        fill={spot}
-        d="M124 911Q120 873 170 864L209 880L197 924Q140 952 124 911"
-      />
-      <path
-        fill={belly}
-        d="M221 841L429 774L512 824Q556 882 482 1023Q530 1096 431 1084Q353 1103 328 1034L306 1042Q324 1095 218 1085Q181 1085 190 1041Q127 906 221 841Z"
-      />
-      <path
-        fill={fur}
-        d="M230 839L322 856Q246 975 266 1028L191 1047Q134 896 230 839M522 851Q544 886 486 1017Q422 990 481 911Z"
-      />
-      <path
-        fill={spot}
-        d="M239 822Q317 884 241 971Q221 1009 176 1010Q149 903 239 822M491 959Q526 899 526 868Q507 941 491 959"
-      />
-      <path
-        d="M415 1017q-2 23 11 36q11 17 2 29"
-        stroke="#8d6949"
-        opacity=".45"
-        strokeWidth="7"
-        fill="none"
-      />
-      <path
-        fill={spot}
-        d="M136 609Q120 552 254 577L194 699Q145 669 136 609M388 515Q469 373 503 561Z"
-      />
-      <path
-        fill="#fda48c"
-        d="M148 617Q146 583 218 599L183 665ZM412 517Q459 418 477 534Z"
-      />
-      <path
-        fill={belly}
-        d="M214 730Q235 594 366 570Q507 538 549 681Q544 791 302 804Q218 796 214 730Z"
-      />
-      <path
-        fill={art === "tuxedo" ? spot : fur}
-        d="M207 724Q230 604 343 573Q368 706 260 762Q219 758 207 724Z"
-      />
-      <path fill={spot} d="M359 568Q505 528 549 692L537 719Q402 642 359 568" />
-      {art === "tabby" && (
-        <path fill={spot} d="M291 596q71 110 16-9l19-9q49 109 14-7Z" />
-      )}
-      {[
-        [312, 686],
-        [458, 636],
-      ].map(([x, y]) => (
-        <g key={x}>
-          <circle fill="#fffdf8" cx={x} cy={y} r="37" />
-          <ellipse
-            fill="#170f0b"
-            cx={x + 7}
-            cy={y - 4}
-            rx="29"
-            ry="32"
-            transform={`rotate(-19 ${x} ${y})`}
-          />
-          <circle fill="white" cx={x + 16} cy={y - 19} r="6" />
-        </g>
-      ))}
-      <path
-        stroke="#991e10"
-        strokeWidth="6"
-        fill="#f5896e"
-        d="M382 675Q421 643 405 683Z"
-      />
-      <path
-        fill="none"
-        stroke="#8e2212"
-        strokeWidth="5"
-        strokeLinecap="round"
-        d="M375 704Q399 729 406 683Q432 718 438 685"
-      />
-      <path
-        fill="none"
-        stroke="#9e5532"
-        strokeWidth="7"
-        strokeLinecap="round"
-        d="M272 743L201 789M288 754L237 812M302 762L258 825M508 660L592 645M518 673L578 677M519 688L568 699"
-      />
-      <Scarf />
-    </>
-  );
-}
-
 const hats: Record<string, string[]> = {
   santa: ["#d64236", "#fffaf0"],
   berry: ["#bd5679", "#f097a1"],
@@ -244,6 +31,53 @@ function Star() {
   );
 }
 function Hat({ art }: { art: string }) {
+  if (art === "pompom")
+    return (
+      <g fill="#cc4636">
+        <path d="M216 744C173 745 153 673 225 593L236 583C211 578 197 550 246 521C280 488 348 475 422 517C474 523 524 567 520 626C487 576 454 548 364 570C284 590 186 657 216 744Z" />
+        <path d="M208 563Q187 562 191 541Q179 529 193 512Q187 485 205 481Q211 458 233 462Q246 442 260 454Q277 443 286 457Q303 454 304 472Q321 480 314 498L274 550L238 569Q218 574 208 563" />
+        <path
+          fill="#ca4334"
+          d="M222 596Q245 557 314 531Q402 496 464 532Q510 553 519 616Q468 543 358 572Q270 598 217 681Q194 718 214 744C175 743 158 673 222 596Z"
+        />
+      </g>
+    );
+  if (art === "western")
+    return (
+      <g transform="translate(0 -25) rotate(-18 343 542)">
+        <path
+          fill="#825032"
+          d="M83 484Q166 539 258 504L448 509Q562 550 614 483Q636 607 483 608L176 629Q60 608 83 484Z"
+        />
+        <path
+          fill="#be7941"
+          d="M197 556L237 400C250 355 295 402 335 405C400 408 438 349 456 413L497 555Z"
+        />
+        <path
+          fill="#d79552"
+          d="M224 477L242 408C257 375 296 422 337 419Q225 419 275 498Z"
+        />
+        <path fill="#774432" d="M203 528Q332 466 486 514L498 560L191 570Z" />
+        <path
+          fill="#da9e60"
+          d="M82 483C201 639 387 419 615 482C591 525 575 575 533 600C364 516 223 593 141 620Q63 590 82 483Z"
+        />
+        <path
+          fill="#ab673e"
+          d="M141 620Q308 472 533 600Q360 518 201 635Q175 650 141 620Z"
+        />
+        <path
+          fill="none"
+          stroke="#f9c679"
+          strokeWidth="9"
+          strokeLinecap="round"
+          d="M101 520C222 639 447 422 597 498"
+        />
+        <g transform="translate(321 505) scale(.8)">
+          <Star />
+        </g>
+      </g>
+    );
   const santa = art === "santa" || art === "night";
   const [main, trim] = hats[art] ?? hats.sky;
   return (
@@ -266,12 +100,12 @@ function Hat({ art }: { art: string }) {
         <>
           <path
             fill={main}
-            d="M181 685C94 536 278 406 405 498Q507 515 520 627Q358 431 181 685"
+            d="M179 650C126 533 283 413 405 498Q483 515 514 589C460 497 243 502 179 650Z"
           />
           <circle fill={trim} cx="254" cy="501" r="78" />
           <path
             fill={main}
-            d="M172 640Q187 482 402 499Q496 513 519 624L201 704Z"
+            d="M172 640Q187 482 402 499Q470 513 500 559Q363 432 172 640Z"
           />
           <path
             d="M202 598Q205 555 238 536M270 555Q284 525 308 520M343 528Q362 512 377 513"
@@ -358,9 +192,46 @@ function Pendant({ art }: { art: string }) {
   );
 }
 function Necklace({ art }: { art: string }) {
+  if (art === "scarf")
+    return (
+      <>
+        <path
+          fill="#6d492e"
+          opacity=".29"
+          d="M248 820Q375 902 515 825L523 845Q411 915 252 848Z"
+        />
+        <path
+          fill="#718951"
+          d="M248 788Q326 806 429 781Q496 768 525 739Q540 747 532 769Q552 781 531 816Q501 861 437 871L431 936Q428 952 424 956Q428 996 412 999Q398 1002 395 982Q367 1013 368 973Q336 1008 341 967Q301 1005 331 920L354 864Q299 862 251 840Q238 838 248 788Z"
+        />
+        <path
+          stroke="#a95430"
+          strokeWidth="7"
+          strokeLinecap="round"
+          d="M279 795L258 824"
+        />
+      </>
+    );
+  const bow = art === "bow" || art === "silk";
+  return (
+    <g transform="translate(394 838) rotate(-8) scale(.76)">
+      <path
+        fill="none"
+        stroke={bow ? (art === "silk" ? "#885ca7" : "#be5151") : "#ecc263"}
+        strokeWidth={bow ? 24 : 14}
+        strokeLinecap="round"
+        d="M-160 -56Q-25 34 133 -62"
+      />
+      <g transform="translate(-389 -865)">
+        <Jewellery art={art} />
+      </g>
+    </g>
+  );
+}
+function Jewellery({ art }: { art: string }) {
   const silk = art === "silk";
   return (
-    <g transform="rotate(-8 391 856)">
+    <g>
       {art === "bow" || silk ? (
         <>
           <path
@@ -389,13 +260,6 @@ function Necklace({ art }: { art: string }) {
         </>
       ) : (
         <>
-          <path
-            fill="none"
-            d="M253 793Q382 942 526 789"
-            stroke="#fadb87"
-            strokeWidth="13"
-            strokeLinecap="round"
-          />
           <circle
             fill="none"
             stroke="#d39131"
@@ -408,57 +272,6 @@ function Necklace({ art }: { art: string }) {
         </>
       )}
     </g>
-  );
-}
-const shirts: Record<string, string> = {
-  sun: "#f5b747",
-  snow: "#ca4e47",
-  mint: "#67b69d",
-  marine: "#456b97",
-  rose: "#e38c9d",
-  winter: "#7cb4d8",
-};
-function Sweater({ art }: { art: string }) {
-  const color = shirts[art];
-  return (
-    <>
-      <path
-        fill={color}
-        d="M264 803L474 789Q537 802 535 871L520 982Q380 1065 174 1000Q145 882 264 787Z"
-      />
-      <path
-        fill="none"
-        stroke="#fff4dd"
-        strokeWidth="16"
-        d="M169 973Q333 1030 523 949M171 950Q333 1008 523 926"
-      />
-      <path
-        fill="none"
-        stroke="#552e21"
-        opacity=".18"
-        strokeWidth="7"
-        d="M242 874Q222 924 235 1015M477 854Q495 906 472 1002"
-      />
-      <Scarf />
-      <g transform="translate(252 909) scale(.8)">
-        {art === "snow" || art === "winter" ? (
-          <g stroke="#fff7eb" strokeWidth="9" strokeLinecap="round">
-            {[0, 60, 120, 180, 240, 300].map((deg) => (
-              <path
-                key={deg}
-                transform={`rotate(${deg})`}
-                d="M0 0V42M-12 32L0 21L12 32"
-                fill="none"
-              />
-            ))}
-          </g>
-        ) : art === "marine" ? (
-          <Star />
-        ) : (
-          <Flower />
-        )}
-      </g>
-    </>
   );
 }
 function Bowl({ art }: { art: string }) {
@@ -603,40 +416,29 @@ function Decoration({ art }: { art: string }) {
     );
   return <Bowl art={art} />;
 }
-function Layer({
-  item,
-  thumbnail = false,
-}: {
-  item: Item;
-  thumbnail?: boolean;
-}) {
+function Layer({ item }: { item: Item }) {
   const { category, art } = item;
   // Additional transparent room-sized drawings can be supplied directly by the catalogue.
   if (art.startsWith("/cosmetics/"))
     return <image href={art} width="958" height="1282" />;
   switch (category) {
     case "coat":
-      return (
-        coats[art] && (thumbnail ? <Kitten art={art} /> : <Coat art={art} />)
-      );
+      return <Fur art={art} />;
     case "hat":
       return <Hat art={art} />;
     case "neck":
       return <Necklace art={art} />;
     case "clothes":
-      return <Sweater art={art} />;
+      return <Clothes art={art} flower={<Flower />} star={<Star />} />;
     case "room":
-      return <Decoration art={art} />;
+      return art === "standard" ? <StandardBowl /> : <Decoration art={art} />;
   }
 }
 export function ProductArt({ item }: { item: Item }) {
-  const area =
-    item.category === "coat" && item.art.startsWith("/cosmetics/")
-      ? "36 385 610 753"
-      : (roomFrames[item.art] ?? frames[item.category]);
+  const area = roomFrames[item.art] ?? frames[item.category];
   return (
     <svg viewBox={area} aria-hidden="true">
-      <Layer item={item} thumbnail />
+      <Layer item={item} />
     </svg>
   );
 }

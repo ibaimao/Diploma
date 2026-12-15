@@ -5,7 +5,7 @@ export type Period = "day" | "week";
 export interface Quest {
   id: string;
   period: Period;
-  metric: "tasks" | "minutes" | "cycles";
+  metric: "tasks" | "minutes" | "cycles" | "pomodoros" | "purchases";
   title: string;
   target: number;
   reward: number;
@@ -16,6 +16,8 @@ export interface Item {
   name: string;
   price: number;
   art: string;
+  retired?: number;
+  is_bowl?: number;
 }
 export interface GameView {
   balance: number;

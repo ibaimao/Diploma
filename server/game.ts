@@ -18,6 +18,8 @@ import { AccountError } from "./account-http.ts";
 interface Totals {
   tasks: number;
   cycles: number;
+  pomodoros?: number;
+  purchases?: number;
   workMs: number;
   earned: string[];
 }
@@ -26,6 +28,7 @@ interface Clock {
   sequence: number;
   at: number;
   running: boolean;
+  offset?: number;
   elapsed: number;
   minutes: Durations;
   session: Session;
@@ -137,6 +140,12 @@ export function gameCommand(owner: string, input: Record<string, unknown>) {
   }
   return { action, day: (ms: number) => formatter.format(ms) };
 }
+// Run ids share the per-account creation ledger. A task identifier cannot
+// contain a colon, so a retried begin can never collide with a task or restart a run.
+export function creationKey(action: GameAction) {
+  if (action.type === "begin") return "timer:" + action.run;
+  return action.type === "create" ? action.task : null;
+}
 function weekOf(day: string) {
   const monday = new Date(day + "T00:00:00Z");
   monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
@@ -170,21 +179,23 @@ function track(
   report: TimerReport,
   now: number,
   work: (start: number, end: number) => void,
-  cycle: (at: number) => void,
+  finishRound: (at: number, fullCycle: boolean) => void,
 ) {
   const prev = wallet.clock;
-  // Bound network jitter without letting a new tab overlap the previous interval.
-  const at = Math.max(
-    prev?.at ?? 0,
-    report.at >= now - 2000 && report.at <= now ? report.at : now,
-  );
   if (report.type === "begin") {
+    // Only the server creates the starting point. Allow a small transport
+    // delay, but a new run may not overlap time credited to the previous one.
+    const at = Math.max(
+      prev?.at ?? 0,
+      report.at >= now - 2000 && report.at <= now ? report.at : now,
+    );
     if (prev?.run === report.run) return false;
     const session = freshSession(report.minutes);
     wallet.clock = {
       run: report.run,
       sequence: report.sequence,
       at,
+      offset: at - report.at,
       minutes: report.minutes,
       running: true,
       elapsed: 0,
@@ -194,6 +205,9 @@ function track(
   }
   if (!prev || prev.run !== report.run || report.sequence <= prev.sequence)
     return false;
+  // Queued pauses and resumes may arrive together after a reload. Preserve
+  // their relative positions within the server-observed interval.
+  const at = Math.max(prev.at, Math.min(now, report.at + (prev.offset ?? 0)));
   const delta = prev.running
     ? Math.max(
         0,
@@ -210,7 +224,7 @@ function track(
     if (prev.session.phase === "work") {
       const realEnd = through - (stop - end);
       work(realEnd - (end - prev.elapsed), realEnd);
-      if (end === boundary && prev.session.round === 4) cycle(realEnd);
+      if (end === boundary) finishRound(realEnd, prev.session.round === 4);
     }
     prev.session = advance(prev.session, prev.minutes, end);
     prev.elapsed = end;
@@ -227,7 +241,7 @@ function progress(totals: Totals | undefined, quest: Quest) {
   const value =
     quest.metric === "minutes"
       ? Math.floor(totals.workMs / 60000)
-      : totals[quest.metric];
+      : (totals[quest.metric] ?? 0);
   return Math.min(quest.target, value);
 }
 
@@ -237,7 +251,10 @@ export function applyGame(
   command: ReturnType<typeof gameCommand>,
   now: number,
 ) {
-  const { wallet, items, quests } = snapshot;
+  const { wallet, quests } = snapshot;
+  const items = snapshot.items.filter(
+    (item) => !item.retired || wallet.inventory.includes(item.id),
+  );
   const { action, day } = command;
   const changes: Changes = { wallet, operations: [] };
   const today = day(now);
@@ -250,7 +267,7 @@ export function applyGame(
   }
   function credit(
     date: string,
-    field: "tasks" | "workMs" | "cycles",
+    field: Exclude<keyof Totals, "earned">,
     delta = 1,
   ) {
     for (const period of ["day", "week"] as const) {
@@ -261,7 +278,7 @@ export function applyGame(
         workMs: 0,
         earned: [],
       });
-      totals[field] += delta;
+      totals[field] = (totals[field] ?? 0) + delta;
       for (const q of quests) {
         if (
           q.period !== period ||
@@ -284,14 +301,19 @@ export function applyGame(
       break;
     case "begin":
     case "timer":
+      if (snapshot.counted) break;
       dirty = track(
         wallet,
         action,
         now,
         (a, b) =>
           recordWork(a, b, day, (date, ms) => credit(date, "workMs", ms)),
-        (at) => credit(day(at), "cycles"),
+        (at, fullCycle) => {
+          credit(day(at), "pomodoros");
+          if (fullCycle) credit(day(at), "cycles");
+        },
       );
+      if (dirty && action.type === "begin") changes.task = creationKey(action)!;
       break;
     case "buy":
     case "equip": {
@@ -302,6 +324,12 @@ export function applyGame(
           throw new AccountError(403, "Сначала купите предмет.");
         post("purchase:" + item.id, -item.price);
         wallet.inventory.push(item.id);
+        if (
+          item.price > 0 &&
+          (["hat", "neck", "clothes"].includes(item.category) ||
+            (item.category === "room" && item.is_bowl))
+        )
+          credit(today, "purchases");
       }
       wallet.equipped[item.category] = item.id;
       dirty = true;

@@ -125,7 +125,7 @@ export function App({
           Pomodoro помогает чередовать работу и перерывы.
         </p>
         {account?.(() => {
-          pomodoro.pulse();
+          pomodoro.suspend();
           return game.flush();
         })}
         <Navigation active={section} onSelect={navigate} />

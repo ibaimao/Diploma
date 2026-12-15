@@ -12,11 +12,7 @@ export function RoomIllustration({ items }: { items: Item[] }) {
           src={catRoom}
           width={958}
           height={1282}
-          alt={
-            items.length
-              ? "Кот сидит у окна в уютной комнате."
-              : "Кот в красной шапке и зелёном шарфе сидит у окна рядом с голубой миской."
-          }
+          alt="Кот сидит у окна в уютной комнате рядом с миской."
         />
         <Outfit items={items} />
       </div>

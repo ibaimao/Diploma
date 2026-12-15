@@ -4,10 +4,54 @@ import { usePlannerStorage } from "../../shared/plannerStorage";
 import { message } from "../account/api";
 
 const pendingKey = "study-planner.pending-creations";
+// Persist before queuing the HTTP request. A navigation can cancel a pending
+// promise before keepalive fetch even starts. Acknowledge each report separately
+// so concurrent tabs cannot overwrite one another's unsent samples.
+function timerOutbox(prefix: string) {
+  const waiting = new Map<string, TimerReport>();
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(prefix)) continue;
+      const report = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (report?.type === "begin" || report?.type === "timer")
+        waiting.set(key, report);
+    }
+  } catch {
+    /* Continue with an in-memory queue if storage is unavailable. */
+  }
+  return {
+    add(report: TimerReport) {
+      const key = prefix + report.run + "." + report.sequence;
+      waiting.set(key, report);
+      try {
+        localStorage.setItem(key, JSON.stringify(report));
+      } catch {
+        /* In memory */
+      }
+    },
+    entries() {
+      return Array.from(waiting).sort(([, a], [, b]) =>
+        a.run === b.run ? a.sequence - b.sequence : a.at - b.at,
+      );
+    },
+    acknowledge(key: string) {
+      waiting.delete(key);
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        /* Replays are idempotent. */
+      }
+    },
+  };
+}
+
 export function useGame(accountId: string | undefined, visible: boolean) {
   const storage = usePlannerStorage();
   const [view, setView] = useState<GameView>();
   const [error, setError] = useState("");
+  const [reports] = useState(() =>
+    timerOutbox(storage.key("study-planner.report.")),
+  );
   const queue = useRef(Promise.resolve());
   const pending = useRef(new Set<string>());
   function persist() {
@@ -22,27 +66,36 @@ export function useGame(accountId: string | undefined, visible: boolean) {
     (action: GameAction) => {
       if (!accountId) return Promise.resolve(false);
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const timer = action.type === "begin" || action.type === "timer";
+      if (timer) reports.add(action);
+      async function post(action: GameAction) {
+        const response = await fetch("/api/account/game", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: accountId, zone, ...action }),
+          keepalive: true,
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.headers.get("content-type")?.includes("application/json"))
+          throw new Error("Сервис заданий временно недоступен.");
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(data.error || "Не удалось обновить баланс.");
+        if (action.type === "create") {
+          pending.current.delete(action.task);
+          persist();
+        }
+        setView(data);
+      }
       const run = queue.current.then(async () => {
         try {
-          const response = await fetch("/api/account/game", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: accountId, zone, ...action }),
-            keepalive: true,
-            signal: AbortSignal.timeout(10000),
-          });
-          if (
-            !response.headers.get("content-type")?.includes("application/json")
-          )
-            throw new Error("Сервис заданий временно недоступен.");
-          const data = await response.json();
-          if (!response.ok)
-            throw new Error(data.error || "Не удалось обновить баланс.");
-          if (action.type === "create") {
-            pending.current.delete(action.task);
-            persist();
+          if (timer || action.type === "state") {
+            for (const [key, sample] of reports.entries()) {
+              await post(sample);
+              reports.acknowledge(key);
+            }
           }
-          setView(data);
+          if (!timer) await post(action);
           setError("");
           return true;
         } catch (cause) {
@@ -53,7 +106,7 @@ export function useGame(accountId: string | undefined, visible: boolean) {
       queue.current = run.then(() => {});
       return run;
     },
-    [accountId, storage],
+    [accountId, storage, reports],
   );
   function created(task: string) {
     pending.current.add(task);

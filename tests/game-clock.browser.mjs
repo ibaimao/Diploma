@@ -22,9 +22,11 @@ try {
   await page.clock.pauseAt(new Date(start));
   await usePlannerFixture(page);
   const errors = [];
+  let offline = false;
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/api/account/game", async (route) => {
     const body = route.request().postDataJSON();
+    if (offline && body.type === "timer") return route.abort();
     const now = await page.evaluate(() => Date.now());
     await route.fulfill({ json: localGame(db, "planner-test", body, now) });
   });
@@ -74,6 +76,51 @@ try {
   await waitProgress(1, "0 / 30");
   await waitProgress(7, "0 / 4");
   assert.equal(await page.locator(".coin-balance").textContent(), "50");
+  await click("Таймер Pomodoro");
+  await click("Сброс");
+  await click("Настройки Pomodoro");
+  await click("Сбросить настройки");
+  await click("Сохранить");
+  await control("Старт", true);
+  await fast(12);
+  await click("Задания за монетки");
+  for (const [index, target] of [
+    [1, 30],
+    [2, 60],
+    [5, 180],
+    [6, 360],
+  ])
+    await waitProgress(index, "12 / " + target);
+  // Interrupt a report and reload before its acknowledgement. The same
+  // checkpoint may reach SQLite twice, but no seconds can disappear or repeat.
+  offline = true;
+  await fast(0.5);
+  await page.reload();
+  offline = false;
+  await click("Таймер Pomodoro");
+  assert.equal(await page.getByRole("timer").textContent(), "12:30");
+  await fast(5);
+  await control("Старт", true);
+  await fast(12.5);
+  await click("Задания за монетки");
+  for (const [index, target] of [
+    [1, 30],
+    [2, 60],
+    [5, 180],
+    [6, 360],
+  ])
+    await waitProgress(index, "25 / " + target);
+  await fast(5);
+  await click("Таймер Pomodoro");
+  await page.reload();
+  await click("Таймер Pomodoro");
+  await page.getByText("Раунд 2 из 4", { exact: true }).waitFor();
+  await control("Старт", true);
+  await fast(85);
+  await click("Задания за монетки");
+  await waitProgress(7, "1 / 4");
+  await waitProgress(5, "100 / 180");
+  assert.equal(await page.locator(".coin-balance").textContent(), "160");
   assert.deepEqual(errors, []);
   console.log(
     "Pomodoro → SQLite → rewards with a pause, breaks, a full cycle and Monday midnight: PASS",

@@ -44,3 +44,21 @@ insert into game_items (id, category, name, price, art, position) values
  ('fish', 'room', 'Игрушечная рыбка', 50, 'fish', 30)
 on conflict (id) do nothing;
 `;
+
+// Also applied to pre-existing SQLite catalogues, once, in the schema upgrade.
+export const wardrobeSeed = `
+insert into game_quests (id, period, metric, title, target, reward, position) values
+ ('week-accessory', 'week', 'purchases', 'Купить аксессуар для питомца', 1, 5, 9)
+on conflict (id) do nothing;
+insert into game_items (id, category, name, price, art, position) values
+ ('pompom', 'hat', 'Красная шапка с помпоном', 30, 'pompom', 31),
+ ('western', 'hat', 'Ковбойская шляпа', 70, 'western', 32),
+ ('scarf', 'neck', 'Зелёный шарф', 40, 'scarf', 33),
+ ('overalls', 'clothes', 'Джинсовый комбинезон', 60, 'overalls', 34),
+ ('vest', 'clothes', 'Жилет ковбоя', 75, 'vest', 35),
+ ('pajamas', 'clothes', 'Лунная пижама', 65, 'pajamas', 36),
+ ('cape', 'clothes', 'Плащ звездочёта', 95, 'cape', 37)
+on conflict (id) do nothing;
+update game_items set retired=1 where id in ('sky','lilac','jade');
+update game_items set is_bowl=1 where id in ('strawberry','moon','flowers');
+`;
