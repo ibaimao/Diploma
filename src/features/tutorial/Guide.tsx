@@ -6,6 +6,7 @@ import {
   following,
   hint,
   transition,
+  visibleTarget,
   type Live,
   type Memory,
 } from "./guideState";
@@ -43,14 +44,12 @@ function allowed(id: string, node: Element, anchor: HTMLElement | null) {
         "th[data-date]:not(.fc-day-past),td[data-date]:not(.fc-day-past)",
       ) && !node.closest(".fc-event")
     );
-  if (id === "try" || id === "buy")
-    return (
-      !!node.closest(".shop-categories,.shop-scroll") ||
-      !!node.closest(
-        id === "try" ? "[data-base=false] [data-guide=try]" : point("price"),
-      )
+  if (node.closest(".shop")) {
+    if (node.closest(point("price"))) return id === "buy";
+    return !!node.closest(
+      ".shop-categories,.shop-scroll,.product,.end-preview",
     );
-  if (id === "owned" || id === "remove") return !!node.closest(point("equip"));
+  }
   if (id === "timer-choice") return !!node.closest(point("picker"));
   if (id === "drag") return false; // FullCalendar handles the drag, a click would open the task.
   if (id === "first-done" || id === "day-move" || id === "smart-result")
@@ -76,10 +75,11 @@ export function Guide(live: Live) {
     ),
   ).at(-1);
   const target = find(info.target);
+  const retryGame = !target && find(".game-error button");
   const anchor =
     target && (!dialog || dialog.contains(target)) && !target.closest("[inert]")
       ? target
-      : null;
+      : retryGame || null;
 
   function go(next: string) {
     setHistory((h) => [...h, current]);
@@ -114,6 +114,9 @@ export function Guide(live: Live) {
       attributeFilter: [
         "open",
         "data-calendar",
+        "data-task-id",
+        "data-date",
+        "hidden",
         "aria-pressed",
         "disabled",
         "data-choosing",
@@ -129,6 +132,21 @@ export function Guide(live: Live) {
       document.removeEventListener("change", update);
     };
   }, []);
+  // The card may already exist but have no dimensions yet (e.g. on resize).
+  useLayoutEffect(() => {
+    if (!anchor) return;
+    const sizes = new ResizeObserver(() => refresh((n) => n + 1));
+    sizes.observe(anchor);
+    const frame = anchor.closest(
+      ".fc-scrollgrid-section-body .fc-scroller-harness",
+    );
+    if (frame) sizes.observe(frame);
+    return () => sizes.disconnect();
+  }, [anchor]);
+  const pending = !back ? info.pending : undefined;
+  useEffect(() => {
+    if (pending) live.reveal(pending);
+  }, [pending?.id, pending?.day, live.reveal]);
   useEffect(() => {
     const save = () => run.practice.remember(run.step);
     const hide = () => {
@@ -200,10 +218,10 @@ export function Guide(live: Live) {
       return;
     }
     if (!info.valid) return;
-    if (info.optional) go(following("confirm"));
+    if (info.optional) go("finish");
     else go(following(step.id));
   };
-  const skippedPurchase = step.id === "owned" && !memory.current.purchase;
+  const waiting = !back && !info.optional && !visibleTarget(target);
   return createPortal(
     <>
       <div className="tour-ring" ref={ring} aria-hidden="true" />
@@ -245,15 +263,24 @@ export function Guide(live: Live) {
           aria-label="Прогресс обучения"
         />
         <p key={step.id} aria-live="polite">
-          {skippedPurchase
-            ? "Под купленными вещами появится кнопка «Выбрать». Нажми её, чтобы надеть вещь без новой покупки."
+          {retryGame
+            ? "Не удалось загрузить данные. Нажми «Повторить»."
             : info.text}
         </p>
-        {(!!back || !info.action || info.optional) && (
+        {pending && (
           <button
             type="button"
             className="tour-primary"
-            disabled={!back && !info.valid}
+            onClick={() => live.reveal(pending)}
+          >
+            Показать задачу
+          </button>
+        )}
+        {!pending && (!!back || !info.action || info.optional) && (
+          <button
+            type="button"
+            className="tour-primary"
+            disabled={!back && (!info.valid || waiting)}
             onClick={next}
           >
             {(!back && info.optional) || "Далее"}

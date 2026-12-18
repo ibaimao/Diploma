@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useUnplacedSync } from "../tasks/unplacedSync";
 import { TutorialHost } from "../tutorial/TutorialHost";
 import { App } from "../../app/App";
 import { PlannerStorage, plannerStorage } from "../../shared/plannerStorage";
@@ -33,6 +34,7 @@ export function AccountRoot() {
     () => plannerStorage(`account.${accountId}.`),
     [accountId],
   );
+  const tray = useUnplacedSync(entered ? accountId : undefined, storage);
   const load = useCallback(async (signal?: AbortSignal) => {
     const result = await accountRequest("session", undefined, signal);
     if (!signal?.aborted) {
@@ -65,6 +67,7 @@ export function AccountRoot() {
     };
   }, [load]);
   async function logout() {
+    await tray.flush();
     await accountRequest("logout", {});
     window.history.replaceState(null, "", "#login");
     setProfile(null);
@@ -91,6 +94,12 @@ export function AccountRoot() {
     return (
       <PlannerStorage.Provider value={storage}>
         <div inert={editing}>
+          {tray.unavailable && (
+            <p className="tray-warning" role="status">
+              Неразмещённые задачи пока доступны только в этом браузере.{" "}
+              <button onClick={tray.retry}>Повторить</button>
+            </p>
+          )}
           <TutorialHost key={profile.id} profile={profile}>
             <App
               key={profile.id}

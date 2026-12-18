@@ -409,11 +409,14 @@ const chapters: { name: string; section: Section; steps: Step[] }[] = [
         ),
         optional: "Пропустить покупку",
       },
-      ask(
-        "confirm",
-        point("confirmation") + " .editor-actions",
-        "«Да» подтверждает покупку за настоящие монеты планировщика. «Нет» отменяет её.",
-      ),
+      {
+        ...ask(
+          "confirm",
+          point("confirmation") + " .editor-actions",
+          "«Да» подтверждает покупку за настоящие монеты планировщика. «Нет» отменяет её.",
+        ),
+        optional: "Пропустить покупку",
+      },
       tip(
         "owned",
         '[data-base="false"] ' + point("equip"),

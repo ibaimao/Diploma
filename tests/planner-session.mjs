@@ -13,6 +13,13 @@ export async function usePlannerFixture(page) {
         },
       }),
     );
+  let tray = { revision: 0, payload: "[]" };
+  await page.context().route("**/api/account/unplaced", (route) => {
+    const { tasks } = route.request().postDataJSON();
+    if (tasks)
+      tray = { revision: tray.revision + 1, payload: JSON.stringify(tasks) };
+    return route.fulfill({ json: tray });
+  });
   await page.context().route("**/api/account/session", (route) =>
     route.fulfill({
       json: {

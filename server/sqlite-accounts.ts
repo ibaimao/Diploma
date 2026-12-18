@@ -1,3 +1,4 @@
+import { unplacedRequest, emptyPlan, stalePlan } from "./unplaced.ts";
 import { initGame, localGame } from "./sqlite-game.ts";
 import {
   createHash,
@@ -78,6 +79,11 @@ export function openLocalAccounts(file: string) {
       avatar TEXT,
       ${areasColumn}
     );
+    CREATE TABLE IF NOT EXISTS unplaced_tasks (
+      account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
       account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -130,7 +136,7 @@ export function openLocalAccounts(file: string) {
 
   async function handle(request: Request, action: string, headers: Headers) {
     validateRequest(request, action);
-    const body = await accountFields(request);
+    const body = await accountFields(request, action);
     const { field } = body;
     const now = Date.now();
     const token = cookie(request, sessionCookie);
@@ -152,10 +158,36 @@ export function openLocalAccounts(file: string) {
       setSession(headers, "", 0);
       return {};
     }
-    if (action === "profile" || action === "game" || action === "tutorial") {
+    if (["profile", "game", "tutorial", "unplaced"].includes(action)) {
       const current = profile();
       if (!current) throw new AccountError(401, "Войдите ещё раз.");
       const id = String(current.id);
+      if (action === "unplaced") {
+        const input = unplacedRequest(body.values, id);
+        if (!input)
+          return (
+            db
+              .prepare(
+                "SELECT revision, payload FROM unplaced_tasks WHERE account_id=?",
+              )
+              .get(id) ?? emptyPlan
+          );
+        const { revision, payload } = input;
+        const result =
+          revision === 0
+            ? db
+                .prepare(
+                  "INSERT INTO unplaced_tasks VALUES (?,1,?) ON CONFLICT DO NOTHING",
+                )
+                .run(id, payload)
+            : db
+                .prepare(
+                  "UPDATE unplaced_tasks SET revision=revision+1, payload=? WHERE account_id=? AND revision=?",
+                )
+                .run(payload, id, revision);
+        if (!result.changes) throw stalePlan();
+        return { revision: revision + 1 };
+      }
       if (action === "game") return localGame(db, id, body.values, now);
       if (action === "tutorial") {
         db.prepare("UPDATE accounts SET tutorial=? WHERE id=?").run(

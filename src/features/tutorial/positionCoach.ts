@@ -93,11 +93,7 @@ export function positionCoach(
       else if (calendar.top - top >= h + gap + pad) y = calendar.top - gap - h;
     }
     // Keep alternative products, prices and category buttons usable too.
-    if (
-      !dialog &&
-      anchor?.closest(".shop") &&
-      ["try", "buy", "owned", "remove"].includes(tip.dataset.step ?? "")
-    ) {
+    if (!dialog && anchor?.closest(".shop")) {
       const shop = anchor.closest(".shop")!.getBoundingClientRect();
       if (shop.top - top > h + gap + pad) y = shop.top - gap - h;
       else if (right - shop.right >= w + pad + gap) x = shop.right + gap;
@@ -105,6 +101,7 @@ export function positionCoach(
     if (
       !dialog &&
       tip.dataset.step === "cancel" &&
+      width < 761 &&
       r &&
       r.top - top > h + gap + pad
     ) {

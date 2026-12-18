@@ -51,7 +51,7 @@ function validatePlacement(task: Record<string, unknown>) {
     blockIds.add(block.id);
   }
 }
-function parseTasks(value: unknown): Task[] {
+export function parseTasks(value: unknown): Task[] {
   if (!Array.isArray(value)) throw new Error("Некорректный список задач.");
   const ids = new Set<string>();
   for (const item of value) {

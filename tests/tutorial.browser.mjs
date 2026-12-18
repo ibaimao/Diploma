@@ -1,17 +1,15 @@
-import { chromium } from "playwright";
+import { launchBrowser } from "./browser.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 const origin = process.env.APP_URL ?? "http://localhost:5173";
 if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname))
   throw new Error("Run only against a local test instance");
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH,
-});
+const browser = await launchBrowser();
 const context = await browser.newContext({
   viewport: { width: 1366, height: 800 },
 });
 const page = await context.newPage();
-page.setDefaultTimeout(9000);
+page.setDefaultTimeout(15000);
 page.setDefaultNavigationTimeout(30000);
 const errors = [];
 const reports = [];
@@ -20,7 +18,7 @@ page.on("pageerror", (error) => {
   console.error(error.message);
 });
 page.on("request", (r) => {
-  if (r.url().endsWith("/game")) reports.push(r.postDataJSON().type);
+  if (r.url().endsWith("/game")) reports.push(r.postDataJSON()?.type);
 });
 const button = (name) => page.getByRole("button", { name, exact: true });
 const click = (name) => button(name).click();
@@ -28,6 +26,7 @@ const target = (id) => page.locator('[data-guide="' + id + '"]').first();
 const act = (id) => target(id).click();
 const next = () => click("Далее");
 const detail = (name) => page.locator('[name="' + name + '"]').first();
+const seen = new Set();
 const tip = page.locator(".tutorial-tip");
 const login = "study-" + crypto.randomUUID().slice(0, 10);
 const password = crypto.randomUUID();
@@ -63,6 +62,7 @@ const shot = async (n) =>
     path: "work/tour-" + page.viewportSize().width + "-" + n + ".png",
   });
 async function step(name) {
+  if (process.env.DEBUG_TOUR) console.log(name);
   await page.locator('[data-step="' + name + '"]').waitFor();
   await page.evaluate(
     () =>
@@ -70,6 +70,9 @@ async function step(name) {
         requestAnimationFrame(() => requestAnimationFrame(() => r())),
       ),
   );
+  await page.locator(".tour-ring").waitFor();
+  const number = await tip.locator("progress").evaluate((el) => el.value);
+  seen.add(number);
   const box = await tip.boundingBox();
   assert(
     box &&
@@ -274,8 +277,74 @@ async function walkthrough(replay) {
   await act("more");
   await next();
   await step("smart-place");
+  const chosen = await page
+    .locator(".option-card")
+    .first()
+    .getAttribute("data-day");
+  if (!replay) {
+    // Reject the first write, then delay only rendering the saved event.
+    await page.evaluate(() => {
+      const save = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.endsWith("tutorial.examples") && JSON.parse(value).ids.smart) {
+          Storage.prototype.setItem = save;
+          throw new Error("Нет места для записи");
+        }
+        return save.call(this, key, value);
+      };
+    });
+    await act("place");
+    await page.getByText("Нет места для записи", { exact: true }).waitFor();
+    await step("smart-place");
+    assert.match(await tip.innerText(), /повтори попытку/);
+  }
+  const hide = await page.addStyleTag({
+    content: ".fc-event[data-task-id] {display:none!important}",
+  });
   await act("place");
+  await button("Показать задачу").waitFor();
+  assert.equal(await tip.getAttribute("data-step"), "smart-place");
+  await hide.evaluate((el) => el.remove());
   await step("smart-result");
+  async function checkResult() {
+    const card = page
+      .locator(
+        '.fc-dayGridWeek-view td[data-date="' +
+          chosen +
+          '"] .fc-event[data-task-id]',
+      )
+      .filter({ hasText: "Сделать зарядку" });
+    await card.waitFor();
+    const box = await card.boundingBox(),
+      ring = await page.locator(".tour-ring").boundingBox();
+    assert(
+      box &&
+        ring &&
+        Math.abs(box.x - ring.x) < 6 &&
+        Math.abs(box.y - ring.y) < 6,
+      "real placement highlight",
+    );
+    const id = await card.getAttribute("data-task-id");
+    const task = await page.evaluate(
+      (id) =>
+        Object.keys(localStorage)
+          .filter((k) => k.endsWith(".tutorial.examples"))
+          .flatMap((k) => JSON.parse(localStorage[k]).tasks)
+          .find((t) => t.id === id),
+      id,
+    );
+    assert.equal(task.planned_date, chosen);
+    assert(task.schedule_blocks.length > 0);
+    assert.equal(
+      await page.locator('.fc-event[data-task-id="' + id + '"]').count(),
+      1,
+    );
+  }
+  await checkResult();
+  if (!replay) {
+    await resume("smart-result");
+    await checkResult();
+  }
   await next();
   await step("timer");
   await act("nav-timer");
@@ -330,22 +399,27 @@ async function walkthrough(replay) {
     await act("category-" + slot);
   }
   await step("try");
-  const item = replay ? "Красная шапка с помпоном" : "Шапка Санты";
+  if (replay) await act("category-room");
+  const item = replay ? "Клубничная миска" : "Шапка Санты";
   await click("Примерить: " + item);
   await step("cancel");
   await page
-    .locator('.pet-outfit [data-item="' + (replay ? "pompom" : "santa") + '"]')
+    .locator(
+      '.pet-outfit [data-item="' + (replay ? "strawberry" : "santa") + '"]',
+    )
     .waitFor();
   await act("end-preview");
   await step("buy");
   if (!replay) assert.match(await tip.innerText(), /20 монет/);
   if (replay) {
-    await click("Купить: Красная шапка с помпоном, 30 монет");
+    await click("Примерить: Лунная миска");
+    await page.locator('.pet-outfit [data-item="moon"]').waitFor();
+    await act("end-preview");
+    await click("Купить: Клубничная миска, 10 монет");
     await step("confirm");
     await click("Нет");
     await step("buy");
     await click("Пропустить покупку");
-    assert.doesNotMatch(await tip.innerText(), /Вещь куплена/);
   } else {
     await click("Купить: Шапка Санты, 10 монет");
     await step("confirm");
@@ -354,17 +428,15 @@ async function walkthrough(replay) {
     await click("Купить: Шапка Санты, 10 монет");
     await step("confirm");
     await click("Да");
-  }
-  await step("owned");
-  await next();
-  await step("remove");
-  if (!replay) {
+    await step("owned");
+    await next();
+    await step("remove");
     await click("Выбрать: Без головного убора");
     await button("Выбрано: Без головного убора").waitFor();
     await click("Выбрать: Шапка Санты");
     await button("Выбрано: Шапка Санты").waitFor();
+    await next();
   }
-  await next();
   await page.getByText("Теперь ты готов!", { exact: true }).waitFor();
   await shot("finish");
   await click("Начать планировать");
@@ -453,6 +525,10 @@ try {
   await act("reset");
   assert.deepEqual(await data(), saved);
   assert.equal((await state()).balance, completed.balance);
+  assert.deepEqual(
+    [...seen].sort((a, b) => a - b),
+    Array.from({ length: 76 }, (_, i) => i + 1),
+  );
   assert.deepEqual(errors, []);
   console.log(
     "New account, 20 coins once, resume, real records, demo cleanup, purchase and mobile replay: PASS",

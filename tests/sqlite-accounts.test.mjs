@@ -734,3 +734,50 @@ test("Queued pause and resume retain their original order if the whole queue arr
     assert.equal(progress(state, key), 25);
   assert.equal(state.balance, 20);
 });
+
+test("Only a tray owner can replace their current revision, including after a restart", async (t) => {
+  const db = fixture(t),
+    a = await player(db),
+    b = await player(db, "Лиса");
+  const task = {
+    id: "draft",
+    title: "Доклад",
+    note: "я".repeat(1000),
+    planned_date: null,
+    estimated_minutes: null,
+    priority: "high",
+    completed: false,
+    category: "",
+    actual_minutes: 0,
+    schedule_blocks: [],
+    deadline: null,
+  };
+  const save = (owner, revision, tasks) =>
+    db.call("unplaced", { id: owner.id, revision, tasks }, owner.auth);
+  const load = async (owner) =>
+    (await db.call("unplaced", { id: owner.id }, owner.auth)).json();
+  assert.equal((await db.call("unplaced", { id: a.id })).status, 401);
+  assert.equal((await db.call("unplaced", { id: a.id }, b.auth)).status, 403);
+  assert.equal(
+    (await db.call("unplaced", { id: a.id, revision: 0, tasks: [] }, b.auth))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await save(a, 0, [{ ...task, planned_date: "2026-12-23" }])).status,
+    400,
+  );
+  assert.equal((await save(a, 0, [task, task])).status, 400);
+  const tasks = [task, { ...task, id: "draft-2" }];
+  assert.equal((await save(a, 0, tasks)).status, 200);
+  assert.equal((await save(a, 0, [])).status, 409);
+  db.reopen();
+  const saved = await load(a);
+  assert.equal(saved.revision, 1);
+  assert.deepEqual(JSON.parse(saved.payload), tasks);
+  assert.deepEqual(await load(b), { revision: 0, payload: "[]" });
+  assert.equal((await save(a, 1, [])).status, 200);
+  assert.equal((await save(a, 1, tasks)).status, 409);
+  assert.deepEqual(await load(a), { revision: 2, payload: "[]" });
+  assert.equal((await a.game()).balance, 20);
+});

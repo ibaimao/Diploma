@@ -294,6 +294,10 @@ function Shop({
               data-product={item.id}
               data-base={base}
               key={item.id}
+              onClick={(event) => {
+                if (event.target === event.currentTarget)
+                  tryOn(trying ? null : item);
+              }}
             >
               <button
                 data-guide="try"

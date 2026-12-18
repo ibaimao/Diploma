@@ -1,3 +1,8 @@
+import {
+  unplacedRequest,
+  emptyPlan,
+  stalePlan,
+} from "../../../server/unplaced.ts";
 import { cloudGame } from "../../../server/supabase-game.ts";
 import {
   createClient,
@@ -70,7 +75,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
     },
     global: { headers: ip ? { "Sb-Forwarded-For": ip } : {} },
   });
-  const body = await accountFields(request);
+  const body = await accountFields(request, action);
   const { field } = body;
   const { handle, password } = ["register", "login"].includes(action)
     ? loginFields(field)
@@ -174,6 +179,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
     }
     case "session":
     case "game":
+    case "unplaced":
     case "tutorial":
     case "profile": {
       const getProfile = async (jwt: string) => {
@@ -212,6 +218,27 @@ async function account({ request, params, env }: Context, headers: Headers) {
         const scoped = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
           accessToken: async () => jwt,
         });
+        if (action === "unplaced") {
+          const table = scoped.from("unplaced_tasks");
+          const input = unplacedRequest(body.values, owner);
+          if (!input)
+            return table
+              .select("revision,payload")
+              .eq("account_id", owner)
+              .maybeSingle();
+          const { revision, payload } = input;
+          const query =
+            revision === 0
+              ? table.insert({ account_id: owner, revision: 1, payload })
+              : table
+                  .update({ revision: revision + 1, payload })
+                  .eq("account_id", owner)
+                  .eq("revision", revision);
+          const result = await query.select("revision").maybeSingle();
+          if (result.error?.code === "23505" || (!result.error && !result.data))
+            throw stalePlan();
+          return result;
+        }
         const table = scoped.from("profiles");
         const columns = "id,login,display_name,avatar,planning_areas,tutorial";
         if (action === "tutorial")
@@ -236,6 +263,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
         result = await getProfile(token);
       }
       if (result.error) throw result.error;
+      if (action === "unplaced") return result.data ?? emptyPlan;
       if (action === "tutorial") return {};
       if (action === "game" && result.data) return result.data;
       return { profile: result.data };

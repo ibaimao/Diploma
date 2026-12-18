@@ -26,6 +26,7 @@ export function validateRequest(request: Request, action: string) {
       "session",
       "game",
       "tutorial",
+      "unplaced",
       "profile",
       "register",
       "login",
@@ -43,9 +44,13 @@ export function validateRequest(request: Request, action: string) {
     throw new AccountError(403, "Недопустимый запрос.");
 }
 
-export async function accountFields(request: Request) {
+export const requestLimit = (action: string) =>
+  action === "unplaced" ? 1024 * 1024 : 4096;
+
+export async function accountFields(request: Request, action: string) {
   const raw = request.method === "POST" ? await request.text() : "{}";
-  if (raw.length > 4096) throw new AccountError(413, "Слишком большой запрос.");
+  if (new TextEncoder().encode(raw).byteLength > requestLimit(action))
+    throw new AccountError(413, "Слишком большой запрос.");
   let data: unknown;
   try {
     data = JSON.parse(raw);

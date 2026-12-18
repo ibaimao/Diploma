@@ -247,6 +247,7 @@ export function App({
           timer={pomodoro}
           view={game.view}
           preview={preview}
+          reveal={setReveal}
         />
       )}
     </div>

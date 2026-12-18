@@ -202,7 +202,14 @@ export function TutorialHost({
         !practice.ids.first
       )
         initial = "first-add";
-      if (initial === "smart-result" && !practice.ids.smart) initial = "timer";
+      // Re-check the saved card after reload, without submitting the form again.
+      if (
+        (step === "smart-place" || step === "smart-result") &&
+        resume &&
+        practice.ids.smart
+      )
+        initial = "smart-place";
+      else if (initial === "smart-result") initial = "smart-add";
       if (stepIndex(initial) >= stepIndex("calendar"))
         practice.prepareCalendar();
       if (initial.startsWith("timer")) practice.prepareTimer();
@@ -245,7 +252,7 @@ export function TutorialHost({
         key={session ? "practice" : "personal"}
         value={session?.practice ?? storage}
       >
-        {session || !step || step === "welcome" ? (
+        {(session && step !== "finish") || !step || step === "welcome" ? (
           children
         ) : (
           <div className="account-layout" aria-hidden="true" />

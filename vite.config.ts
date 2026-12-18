@@ -1,3 +1,4 @@
+import { requestLimit } from "./server/account-http.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { defineConfig, type Plugin } from "vite";
@@ -54,7 +55,7 @@ function localAccounts(): Plugin {
             let size = 0;
             for await (const part of incoming) {
               size += part.length;
-              if (size > 4096) {
+              if (size > requestLimit(url.pathname.slice(1))) {
                 outgoing.writeHead(413).end();
                 return;
               }

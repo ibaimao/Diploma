@@ -13,6 +13,7 @@ export interface Live {
   timer: ReturnType<typeof usePomodoro>;
   view?: GameView;
   preview: Item | null;
+  reveal: (task: { id: string; day: string }) => void;
 }
 export interface Memory {
   editRevision: number;
@@ -26,6 +27,37 @@ const field = (key: string) =>
 const pressed = (key: string) =>
   shown(key)?.getAttribute("aria-pressed") === "true";
 const byTask = (id?: string) => '[data-task-id="' + CSS.escape(id ?? "") + '"]';
+// Only the saved occurrence in the selected local day is a valid result.
+// FullCalendar inserts the event after the planner has committed the task.
+function resultSelector(task: Task) {
+  return (
+    '.fc-dayGridWeek-view td.fc-daygrid-day[data-date="' +
+    task.planned_date +
+    '"] .fc-event' +
+    byTask(task.id)
+  );
+}
+
+export function visibleTarget(node: HTMLElement | null) {
+  if (
+    !node ||
+    node.closest("[inert],[hidden]") ||
+    !node.getClientRects().length
+  )
+    return false;
+  const box = node.getBoundingClientRect();
+  if (
+    !box.width ||
+    !box.height ||
+    getComputedStyle(node).visibility !== "visible"
+  )
+    return false;
+  const frame = node.closest(
+    ".fc-scrollgrid-section-body .fc-scroller-harness",
+  );
+  return !frame || frame.clientHeight > 0;
+}
+
 const roles = { hats: "hat", neck: "neck", clothes: "clothes", bowls: "room" };
 export function following(step: string) {
   return steps[stepIndex(step) + 1]?.id ?? "finish";
@@ -88,7 +120,15 @@ export function transition(
     stepIndex(step) >= stepIndex("smart-title") &&
     step !== "smart-result"
   ) {
-    if (placed?.schedule_blocks.length && !form) return "smart-result";
+    if (
+      placed?.planned_date &&
+      placed.schedule_blocks.length &&
+      !form &&
+      !options
+    ) {
+      if (visibleTarget(find(resultSelector(placed)))) return "smart-result";
+      return step === "smart-place" ? null : "smart-place";
+    }
     if (!form) return "smart-add";
     if (stepIndex(step) >= stepIndex("smart-options") && !options)
       return "smart-save";
@@ -131,6 +171,11 @@ export function transition(
     case "week-next":
       return find(".go-today") ? next : null;
     case "drag":
+      if (
+        !day &&
+        !tasks.some((t) => t.id === practice.movable && t.planned_date === null)
+      )
+        return "day-open";
       if (
         day &&
         tasks.some(
@@ -230,12 +275,19 @@ export function hint(live: Live, memory: Memory, index: number) {
     ).find((el) => el.dataset.date! >= today)?.dataset.date;
     if (date) target = 'th[data-date="' + date + '"] [data-navlink]';
   }
-  if (id === "smart-result") target = ".fc-event" + byTask(ids.smart);
+  const placed = live.tasks.find((t) => t.id === ids.smart);
+  const showingResult =
+    (id === "smart-place" || id === "smart-result") &&
+    placed?.planned_date &&
+    placed.schedule_blocks.length &&
+    !shown("task-form") &&
+    !shown("options");
+  if (showingResult && placed) target = resultSelector(placed);
   if (id === "smart-more" && shown("more")?.matches(":disabled"))
     text =
       "Сейчас показаны все варианты. Если вариантов больше, эта кнопка предложит другие.";
   if (id === "first-done" && !find(target)) target = point("nav-tasks");
-  if (id === "smart-result" && !find(target)) target = point("period");
+
   if (id === "try") {
     const other = Array.from(
       document.querySelectorAll<HTMLElement>('[data-base="false"]'),
@@ -280,11 +332,17 @@ export function hint(live: Live, memory: Memory, index: number) {
     target =
       '[data-product="' + CSS.escape(memory.purchase) + '"] ' + point("equip");
   if (id === "owned" && !find(target)) target = point("products");
-  if (id === "smart-place" && !shown("place")) {
-    target = ".options-close";
-    text =
-      "Свободное время изменилось. Закрой варианты и запусти подбор ещё раз.";
+  if (showingResult && !visibleTarget(find(target))) {
+    text = "Задача сохранена. Открываем её неделю в календаре.";
+    action = true;
   }
+  if (id === "smart-place" && shown("place") && error)
+    text =
+      "Разместить задачу не удалось. Проверь сообщение и повтори попытку или выбери другой вариант.";
+  if (id === "confirm")
+    valid = !find(
+      '[data-guide="confirmation"] .editor-actions button:disabled',
+    );
   if ((id.endsWith("-save") || id === "first-update") && error) {
     target = "dialog[open]:not([data-choosing=true]) [role=alert]";
     text =
@@ -292,6 +350,23 @@ export function hint(live: Live, memory: Memory, index: number) {
         ? "Задача не помещается в доступные часы. Уменьши длительность или отодвинь срок и снова нажми «Сохранить»."
         : "Проверь выделенное сообщение, исправь данные и сохрани ещё раз.";
   }
+  if (id.startsWith("smart-") && shown("options") && !shown("place")) {
+    target = ".options-close";
+    action = true;
+    text =
+      "Свободное время изменилось. Закрой варианты и запусти подбор ещё раз.";
+  }
   if (live.run.error) text = live.run.error;
-  return { id, target, text, action, optional, valid };
+  return {
+    id,
+    target,
+    text,
+    action,
+    optional,
+    valid,
+    pending:
+      showingResult && placed?.planned_date && !visibleTarget(find(target))
+        ? { id: placed.id, day: placed.planned_date }
+        : undefined,
+  };
 }
