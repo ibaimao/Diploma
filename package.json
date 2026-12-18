@@ -17,6 +17,7 @@
     "test:tutorial": "node tests/tutorial.browser.mjs",
     "test:cross": "node tests/calendar-cross.browser.mjs && node tests/tutorial.browser.mjs && node tests/shop-guide.browser.mjs",
     "test:game": "node tests/game.browser.mjs",
+    "test:beta": "node tests/beta.browser.mjs && node tests/transfer.browser.mjs",
     "test:account": "node tests/account.browser.mjs"
   },
   "dependencies": {

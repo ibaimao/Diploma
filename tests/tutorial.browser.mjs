@@ -327,9 +327,9 @@ async function walkthrough(replay) {
     const id = await card.getAttribute("data-task-id");
     const task = await page.evaluate(
       (id) =>
-        Object.keys(localStorage)
+        Object.keys(sessionStorage)
           .filter((k) => k.endsWith(".tutorial.examples"))
-          .flatMap((k) => JSON.parse(localStorage[k]).tasks)
+          .flatMap((k) => JSON.parse(sessionStorage[k]).tasks)
           .find((t) => t.id === id),
       id,
     );
@@ -342,6 +342,41 @@ async function walkthrough(replay) {
   }
   await checkResult();
   if (!replay) {
+    if (process.env.SECOND_BROWSER) {
+      // No cookies, local storage or input from the original page. Restore
+      // the example from the account at the actual highlighted lesson.
+      const id = (await profile()).id;
+      await page.waitForFunction(
+        (id) => !sessionStorage.getItem("account." + id + ".plan.pending"),
+        id,
+      );
+      const other = await launchBrowser(process.env.SECOND_BROWSER);
+      try {
+        const second = await other.newPage({
+          viewport: { width: 1366, height: 800 },
+        });
+        const auth = await second.request.post(origin + "/api/account/login", {
+          headers: { origin },
+          data: { login, password },
+        });
+        assert.equal(auth.status(), 200);
+        await second.goto(origin);
+        await second
+          .getByRole("button", { name: "Продолжить обучение" })
+          .click();
+        await second.locator('[data-step="smart-result"]').waitFor();
+        await second
+          .locator('td[data-date="' + chosen + '"] .placed-task[data-task-id]')
+          .filter({ hasText: "Сделать зарядку" })
+          .waitFor();
+        console.log(
+          "Placed lesson task restored from a different browser: PASS",
+        );
+      } finally {
+        await other.close();
+      }
+      await page.bringToFront();
+    }
     await resume("smart-result");
     await checkResult();
   }
@@ -462,19 +497,24 @@ try {
   assert.deepEqual(completed.equipped, { hat: "santa" });
   assert.equal(completed.quests.find((q) => q.id === "week-tasks").progress, 1);
   const user = await profile();
-  const data = () =>
-    page.evaluate((id) => {
-      const get = (key) =>
-        JSON.parse(
-          localStorage.getItem("account." + id + ".study-planner." + key),
-        );
-      return {
-        tasks: get("tasks.v2")?.tasks,
-        events: get("events.v1")?.events,
-        practice: get("tutorial.examples"),
-        minutes: get("pomodoro.minutes"),
-      };
-    }, user.id);
+  const data = async () => {
+    await page.waitForFunction(
+      (id) => !sessionStorage.getItem("account." + id + ".plan.pending"),
+      user.id,
+    );
+    const { plan } = await (
+      await context.request.post(origin + "/api/account/plan", {
+        headers: { origin },
+        data: { id: user.id },
+      })
+    ).json();
+    return {
+      tasks: plan.tasks,
+      events: plan.events,
+      practice: plan.lesson.examples,
+      minutes: plan.minutes,
+    };
+  };
   const saved = await data();
   assert.deepEqual(
     saved.tasks.map((t) => t.title),

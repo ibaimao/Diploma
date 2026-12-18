@@ -1,6 +1,6 @@
-import { localDay, localDateTime } from "../../shared/time";
-import type { Task } from "../tasks/types";
-import { calendarMinutes, defaults, type Durations } from "../timer/pomodoro";
+import { localDay, localDateTime } from "../../shared/time.ts";
+import type { Task } from "../tasks/types.ts";
+import { calendarMinutes, defaults, type Durations } from "../timer/pomodoro.ts";
 import {
   deadlineLimit,
   earliestStart,
@@ -10,7 +10,7 @@ import {
   taskIntervals,
   type FixedEvent,
   type Span,
-} from "./scheduling";
+} from "./scheduling.ts";
 
 const minute = 60_000;
 export const planningLimits = {

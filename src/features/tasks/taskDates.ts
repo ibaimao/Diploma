@@ -1,5 +1,5 @@
-import type { TaskDeadline } from "./types";
-import { localDay, localDateTime } from "../../shared/time";
+import type { TaskDeadline } from "./types.ts";
+import { localDay, localDateTime } from "../../shared/time.ts";
 
 export function isLocalDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))

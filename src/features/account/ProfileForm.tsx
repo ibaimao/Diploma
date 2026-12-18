@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { PlanTransfer } from "./PlanTransfer";
+import { AccountPlan } from "./planClient";
+import { useContext, useState, type FormEvent } from "react";
 import { accountRequest, message, portraits, type Profile } from "./api";
 
 export function ProfileForm({
@@ -10,6 +12,7 @@ export function ProfileForm({
   save: (p: Profile) => void;
   close: () => void;
 }) {
+  const client = useContext(AccountPlan);
   const [avatar, setAvatar] = useState(profile.avatar);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,6 +28,7 @@ export function ProfileForm({
     try {
       const result = await accountRequest("profile", {
         id: profile.id,
+        version: profile.profile_version,
         avatar,
         name: String(fields.get("name")),
         planning_areas: profile.planning_areas,
@@ -79,6 +83,7 @@ export function ProfileForm({
           Сохранить профиль
         </button>
       </form>
+      {client && <PlanTransfer profile={profile} client={client} />}
       <div className="account-links">
         <button disabled={busy} onClick={close}>
           {profile.avatar ? "Отмена" : "Заполнить позже"}

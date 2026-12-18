@@ -69,6 +69,7 @@ test("SQLite accounts and sessions survive reopening, with isolated profile writ
     "id",
     "login",
     "planning_areas",
+    "profile_version",
     "tutorial",
   ]);
   assert.equal(profile.tutorial, "welcome");
@@ -325,6 +326,11 @@ test("Game transactions survive restarts, reject foreign accounts and never doub
   assert.equal(reused.balance, 65);
   assert.deepEqual(reused.equipped, { hat: "santa" });
   assert.deepEqual((await a.game("remove", { category: "hat" })).equipped, {});
+  assert.deepEqual((await a.game("buy", { item: "santa" })).equipped, {});
+  assert.equal(
+    (await a.request("equip", { item: "santa", prior: "pompom" })).status,
+    409,
+  );
   const check = new DatabaseSync(db.file, { readOnly: true });
   try {
     const ops = check
@@ -735,49 +741,167 @@ test("Queued pause and resume retain their original order if the whole queue arr
   assert.equal(state.balance, 20);
 });
 
-test("Only a tray owner can replace their current revision, including after a restart", async (t) => {
+const draft = {
+  id: "draft",
+  title: "Доклад",
+  note: "я".repeat(1000),
+  planned_date: null,
+  estimated_minutes: null,
+  priority: "high",
+  completed: false,
+  category: "",
+  actual_minutes: 0,
+  schedule_blocks: [],
+  deadline: null,
+};
+const series = {
+  id: "lecture",
+  title: "Физика",
+  weekly: true,
+  date: "2027-01-05",
+  start: "11:00",
+  end: "12:00",
+};
+function planApi(db, owner) {
+  const post = (body) =>
+    db.call("plan", { id: owner.id, zone: "UTC", ...body }, owner.auth);
+  const read = async () => (await post({})).json();
+  const put = (revision, patch, write = crypto.randomUUID()) =>
+    post({ revision, patch, write });
+  async function save(patch) {
+    const res = await put((await read()).revision, patch);
+    assert.equal(res.status, 200);
+    return res.json();
+  }
+  return { post, put, read, save };
+}
+test("Plan migration preserves the old tray, checks ownership and uses one revision for tasks, placements and events", async (t) => {
   const db = fixture(t),
     a = await player(db),
     b = await player(db, "Лиса");
-  const task = {
-    id: "draft",
-    title: "Доклад",
-    note: "я".repeat(1000),
-    planned_date: null,
-    estimated_minutes: null,
-    priority: "high",
-    completed: false,
-    category: "",
-    actual_minutes: 0,
-    schedule_blocks: [],
-    deadline: null,
-  };
-  const save = (owner, revision, tasks) =>
-    db.call("unplaced", { id: owner.id, revision, tasks }, owner.auth);
-  const load = async (owner) =>
-    (await db.call("unplaced", { id: owner.id }, owner.auth)).json();
-  assert.equal((await db.call("unplaced", { id: a.id })).status, 401);
-  assert.equal((await db.call("unplaced", { id: a.id }, b.auth)).status, 403);
+  const sql = new DatabaseSync(db.file);
+  sql
+    .prepare("INSERT INTO unplaced_tasks VALUES (?,7,?)")
+    .run(a.id, JSON.stringify([draft]));
+  sql.close();
+  db.reopen();
+  const { read, put, post } = planApi(db, a);
+  assert.equal((await db.call("plan", { id: a.id })).status, 401);
+  assert.equal((await post({ id: b.id })).status, 403);
+  assert.equal((await post({ id: b.id, history: true })).status, 403);
+  const old = await read();
+  assert.equal(old.revision, 7);
+  assert.deepEqual(old.plan.tasks, [draft]);
+  assert.equal((await put(7, { tasks: [draft, draft] })).status, 400);
   assert.equal(
-    (await db.call("unplaced", { id: a.id, revision: 0, tasks: [] }, b.auth))
-      .status,
-    403,
-  );
-  assert.equal(
-    (await save(a, 0, [{ ...task, planned_date: "2026-12-23" }])).status,
+    (await put(7, { events: [{ ...series, excludedDates: ["bad"] }] })).status,
     400,
   );
-  assert.equal((await save(a, 0, [task, task])).status, 400);
-  const tasks = [task, { ...task, id: "draft-2" }];
-  assert.equal((await save(a, 0, tasks)).status, 200);
-  assert.equal((await save(a, 0, [])).status, 409);
+  assert.equal(
+    (await put(7, { minutes: { work: 61, short: 3, long: 20 } })).status,
+    400,
+  );
+  const placed = { ...draft, planned_date: "2027-01-05", day_tail_order: 1 };
+  const patch = { tasks: [placed], events: [series] };
+  assert.equal((await put(7, patch, "request")).status, 200);
+  assert.equal((await put(7, patch, "request")).status, 200);
+  assert.equal((await put(7, { tasks: [] })).status, 409);
   db.reopen();
-  const saved = await load(a);
-  assert.equal(saved.revision, 1);
-  assert.deepEqual(JSON.parse(saved.payload), tasks);
-  assert.deepEqual(await load(b), { revision: 0, payload: "[]" });
-  assert.equal((await save(a, 1, [])).status, 200);
-  assert.equal((await save(a, 1, tasks)).status, 409);
-  assert.deepEqual(await load(a), { revision: 2, payload: "[]" });
+  const next = await read();
+  assert.equal(next.revision, 8);
+  assert.deepEqual(next.plan.tasks, [placed]);
+  assert.deepEqual(next.plan.events, [series]);
+  assert.deepEqual((await planApi(db, b).read()).plan.tasks, []);
   assert.equal((await a.game()).balance, 20);
+});
+test("Explicit imports from two computers preserve new values, deletions and wallet", async (t) => {
+  const db = fixture(t),
+    a = await player(db);
+  const { save, read } = planApi(db, a);
+  const minutes = { work: 40, short: 5, long: 15 };
+  const legacy = { importing: true, tasks: [draft], events: [series], minutes };
+  await save(legacy);
+  await save(legacy);
+  const newer = { ...draft, title: "Новая версия" };
+  const skipped = { ...series, excludedDates: [series.date] };
+  await save({ tasks: [newer], events: [skipped] });
+  const other = { ...draft, id: "other", planned_date: "2027-01-04" };
+  await save({
+    ...legacy,
+    tasks: [draft, other],
+    minutes: { ...minutes, work: 5 },
+  });
+  assert.deepEqual((await read()).plan.tasks, [newer, other]);
+  assert.deepEqual((await read()).plan.events, [skipped]);
+  assert.deepEqual((await read()).plan.minutes, minutes);
+  await save({ tasks: [other], events: [] });
+  await save(legacy);
+  db.reopen();
+  assert.deepEqual((await read()).plan.tasks, [other]);
+  assert.deepEqual((await read()).plan.events, []);
+  assert.equal((await a.game()).balance, 20);
+});
+test("Two devices share one clock, work, breaks, history and rewards across Monday midnight", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-12-13T23:59:30Z"),
+  });
+  const db = fixture(t),
+    a = await player(db);
+  const { save, read, put, post } = planApi(db, a);
+  const game = async () =>
+    (
+      await db.call("game", { id: a.id, zone: "UTC", type: "state" }, a.auth)
+    ).json();
+  const history = async () =>
+    (await (await post({ history: true })).json()).history;
+  const tick = () => save({ command: { kind: "tick" } });
+  await save({ tasks: [draft], minutes: { work: 1, short: 1, long: 3 } });
+  const start = await save({ command: { kind: "start", taskId: draft.id } });
+  t.mock.timers.tick(60_000);
+  const results = await Promise.all([
+    put(start.revision, { command: { kind: "tick" } }),
+    put(start.revision, { command: { kind: "tick" } }),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await history()).length, 1);
+  assert.equal((await read()).plan.timer.session.phase, "short");
+  assert.equal((await read()).plan.tasks[0].actual_minutes, 1);
+  await save({ command: { kind: "pause" } });
+  t.mock.timers.tick(15 * 60_000);
+  db.reopen();
+  assert.equal((await read()).plan.timer.session.endsAt, null);
+  await save({ command: { kind: "resume" } });
+  for (let i = 0; i < 6; i++) {
+    t.mock.timers.tick(60_000);
+    await tick();
+  }
+  const after = await read();
+  assert.equal(after.plan.timer.session.phase, "long");
+  const log = await history();
+  assert.equal(log.filter((s) => s.phase === "work" && s.finished).length, 4);
+  assert.equal(log.filter((s) => s.phase === "short").length, 3);
+  assert.equal(after.plan.tasks[0].actual_minutes, 7);
+  const wallet = await game();
+  for (const id of ["day-30", "day-60", "week-180", "week-360"])
+    assert.equal(progress(wallet, id), 3);
+  for (const id of ["day-cycle", "week-cycles"])
+    assert.equal(progress(wallet, id), 1);
+  assert.equal(wallet.balance, 80);
+  t.mock.timers.tick(12_000);
+  const completed = await save({ tasks: [{ ...draft, completed: true }] });
+  assert.equal(completed.plan.timer, null);
+  assert.equal(completed.plan.tasks[0].actual_minutes, 7.2);
+  assert.equal((await game()).balance, 80);
+  const sql = new DatabaseSync(db.file);
+  const periods = JSON.parse(
+    sql
+      .prepare("SELECT progress FROM game_wallets WHERE account_id=?")
+      .get(a.id).progress,
+  );
+  sql.close();
+  for (const key of ["day:2026-12-13", "week:2026-12-07"])
+    assert.equal(periods[key].workMs, 30000);
+  for (const key of ["day:2026-12-14", "week:2026-12-14"])
+    assert.equal(periods[key].workMs, 210000);
 });

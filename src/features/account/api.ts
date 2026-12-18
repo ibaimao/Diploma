@@ -13,12 +13,13 @@ export interface Profile {
   avatar: keyof typeof portraits | null;
   planning_areas: PlanningArea[];
   tutorial?: string;
+  profile_version?: number;
 }
 export async function accountRequest(
   action: string,
-  values?: Record<string, string | PlanningArea[]>,
+  values?: Record<string, unknown>,
   signal?: AbortSignal,
-): Promise<{ profile?: Profile | null }> {
+): Promise<{ profile?: Profile | null; sync?: boolean }> {
   const response = await fetch(
     `/api/account/${action}`,
     values

@@ -1,3 +1,4 @@
+import { AccountPlan } from "../features/account/planClient";
 import { Tutorial } from "../features/tutorial/context";
 import { Guide } from "../features/tutorial/Guide";
 import { initialSection } from "../features/tutorial/steps";
@@ -40,6 +41,7 @@ export function App({
   accountId?: string;
 }) {
   const storage = usePlannerStorage();
+  const synced = useContext(AccountPlan);
   const { run, replay } = useContext(Tutorial);
   const [reveal, setReveal] = useState<{
     id: string;
@@ -51,11 +53,11 @@ export function App({
   const [preview, tryOn] = useState<Item | null>(null);
   const game = useGame(accountId, section === "shop" || section === "rewards");
   const taskStore = useTasks((id) => {
-    if (!run?.practice.isExample(id)) game.created(id);
+    if (!synced && !run?.practice.isExample(id)) game.created(id);
   });
   const pomodoro = usePomodoro(
     taskStore,
-    accountId && !run ? game.report : undefined,
+    accountId && !run && !synced ? game.report : undefined,
     !!run,
   );
   const outfit =
@@ -139,9 +141,9 @@ export function App({
         aria-describedby="prototype-description"
       >
         <p id="prototype-description" className="sr-only">
-          Задачи сохраняются в этом браузере. В календаре можно вручную
-          планировать задачи. В комнате показана иллюстрация кота. Таймер
-          Pomodoro помогает чередовать работу и перерывы.
+          Задачи сохраняются в аккаунте. В календаре можно вручную планировать
+          задачи. В комнате показана иллюстрация кота. Таймер Pomodoro помогает
+          чередовать работу и перерывы.
         </p>
         {account?.(
           () => {

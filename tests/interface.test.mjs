@@ -1403,23 +1403,13 @@ test("Events share the 120-grapheme task title limit on save, including pasted e
   assert.deepEqual(scheduling.loadEvents(store), [event]);
 });
 
-test("Merging an account tray keeps local placements and edits, and does not resurrect moved records", async () => {
-  const { mergeTray } = await server.ssrLoadModule(
-    "/src/features/tasks/unplacedSync.ts",
-  );
-  const first = { id: "1", planned_date: null, title: "Доклад" };
-  const second = { ...first, id: "2" };
-  const third = { ...first, id: "3" };
-  const placed = { ...first, planned_date: "2026-12-24" };
-  const edited = { ...second, title: "Глава 2" };
-  assert.deepEqual(mergeTray([first], [], [first, second]), [first, second]);
-  assert.deepEqual(
-    mergeTray([first, second], [first, second], [edited, third]),
-    [edited, third],
-  );
-  assert.deepEqual(
-    mergeTray([placed, edited], [first, second], [first, second, third]),
-    [placed, edited, third],
-  );
-  assert.deepEqual(mergeTray([], [first], [first, second]), [second]);
+test("Independent edits merge, conflicting edits and stale resurrections fail",async()=>{
+ const {rebaseRows}=await server.ssrLoadModule("/src/features/account/planClient.ts");
+ const base={id:"1",title:"Черновик"},local={...base,title:"Редакция"},remote={...base,title:"Другой текст"};
+ const second={...base,id:"2"};
+ assert.deepEqual(rebaseRows([base],[base,second],[remote]),[remote,second]);
+ assert.deepEqual(rebaseRows([base],[base],[]),[]);
+ assert.throws(()=>rebaseRows([base],[local],[remote]),/устройстве/);
+ assert.throws(()=>rebaseRows([base],[local],[]),/устройстве/);
+ assert.throws(()=>rebaseRows([base],[],[remote]),/устройстве/);
 });

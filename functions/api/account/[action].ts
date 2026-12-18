@@ -1,8 +1,4 @@
-import {
-  unplacedRequest,
-  emptyPlan,
-  stalePlan,
-} from "../../../server/unplaced.ts";
+import { cloudPlan } from "../../../server/supabase-plan.ts";
 import { cloudGame } from "../../../server/supabase-game.ts";
 import {
   createClient,
@@ -179,7 +175,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
     }
     case "session":
     case "game":
-    case "unplaced":
+    case "plan":
     case "tutorial":
     case "profile": {
       const getProfile = async (jwt: string) => {
@@ -196,7 +192,7 @@ async function account({ request, params, env }: Context, headers: Headers) {
           };
         }
         const owner = verified.data.user.id;
-        if (action === "game") {
+        if (action === "game" || action === "plan" || action === "tutorial") {
           // A refresh may have attached a user token to client. Keep these RPCs server-only.
           const service = createClient(
             env.SUPABASE_URL,
@@ -209,51 +205,50 @@ async function account({ request, params, env }: Context, headers: Headers) {
               },
             },
           );
+          if (action === "tutorial") {
+            const step = tutorialStep(field, owner);
+            const current = await cloudPlan(service, owner, { id: owner });
+            if ("revision" in current)
+              await cloudPlan(service, owner, {
+                id: owner,
+                revision: current.revision,
+                write: crypto.randomUUID(),
+                patch: { lesson: { step, examples: null } },
+              });
+            return { status: 200, data: {}, error: null };
+          }
+          if (
+            action === "game" &&
+            ["create", "begin", "timer"].includes(field("type"))
+          )
+            throw new AccountError(
+              400,
+              "Обновите планировщик до новой версии.",
+            );
           return {
             status: 200,
-            data: await cloudGame(service, owner, body.values),
+            data:
+              action === "plan"
+                ? await cloudPlan(service, owner, body.values)
+                : await cloudGame(service, owner, body.values),
             error: null,
           };
         }
         const scoped = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
           accessToken: async () => jwt,
         });
-        if (action === "unplaced") {
-          const table = scoped.from("unplaced_tasks");
-          const input = unplacedRequest(body.values, owner);
-          if (!input)
-            return table
-              .select("revision,payload")
-              .eq("account_id", owner)
-              .maybeSingle();
-          const { revision, payload } = input;
-          const query =
-            revision === 0
-              ? table.insert({ account_id: owner, revision: 1, payload })
-              : table
-                  .update({ revision: revision + 1, payload })
-                  .eq("account_id", owner)
-                  .eq("revision", revision);
-          const result = await query.select("revision").maybeSingle();
-          if (result.error?.code === "23505" || (!result.error && !result.data))
-            throw stalePlan();
-          return result;
-        }
         const table = scoped.from("profiles");
-        const columns = "id,login,display_name,avatar,planning_areas,tutorial";
-        if (action === "tutorial")
-          return table
-            .update({ tutorial: tutorialStep(field, owner) })
-            .eq("id", owner)
-            .select("id")
-            .single();
+        const columns =
+          "id,login,display_name,avatar,planning_areas,tutorial,profile_version";
         if (action === "session")
           return table.select(columns).eq("id", owner).single();
-        return table
-          .update(profileFields(body, owner))
-          .eq("id", owner)
-          .select(columns)
-          .single();
+        let update = table.update(profileFields(body, owner)).eq("id", owner);
+        if (body.values.version !== undefined)
+          update = update.eq("profile_version", body.values.version);
+        const result = await update.select(columns).maybeSingle();
+        if (!result.error && !result.data)
+          throw new AccountError(409, "Профиль изменён. Откройте его заново.");
+        return result;
       };
       let result = access ? await getProfile(access) : null;
       if (!result || result.status === 401) {
@@ -263,10 +258,10 @@ async function account({ request, params, env }: Context, headers: Headers) {
         result = await getProfile(token);
       }
       if (result.error) throw result.error;
-      if (action === "unplaced") return result.data ?? emptyPlan;
+      if (action === "plan" && result.data) return result.data;
       if (action === "tutorial") return {};
       if (action === "game" && result.data) return result.data;
-      return { profile: result.data };
+      return { profile: result.data, sync: true };
     }
     default:
       throw new AccountError(404, "Действие не найдено.");

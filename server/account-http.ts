@@ -26,7 +26,7 @@ export function validateRequest(request: Request, action: string) {
       "session",
       "game",
       "tutorial",
-      "unplaced",
+      "plan",
       "profile",
       "register",
       "login",
@@ -45,7 +45,7 @@ export function validateRequest(request: Request, action: string) {
 }
 
 export const requestLimit = (action: string) =>
-  action === "unplaced" ? 1024 * 1024 : 4096;
+  action === "plan" ? 6 * 1024 * 1024 : 4096;
 
 export async function accountFields(request: Request, action: string) {
   const raw = request.method === "POST" ? await request.text() : "{}";

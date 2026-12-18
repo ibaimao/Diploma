@@ -143,6 +143,7 @@ try {
   }
   const menu = () => button("Аккаунт").click();
   async function logout() {
+    await button("Аккаунт").waitFor();
     await page.evaluate(() => {
       window.plannerMounts = 0;
     });
@@ -241,6 +242,7 @@ try {
   await areasHidden();
   await label("Имя").fill("Котик");
   await button("Сохранить профиль").click();
+  await page.locator(".profile-overlay").waitFor({ state: "detached" });
   await button("Аккаунт").waitFor();
   assert.deepEqual((await session()).planning_areas, ["study", "daily"]);
   assert.equal(
@@ -296,6 +298,7 @@ try {
   await areasHidden();
   await label("Имя").fill("Алиса Лиса");
   await button("Сохранить профиль").click();
+  await page.locator(".profile-overlay").waitFor({ state: "detached" });
   await button("Аккаунт").waitFor();
   assert.equal((await session()).display_name, "Алиса Лиса");
   const device = await browser.newContext();
@@ -311,7 +314,7 @@ try {
     await otherPage.getByText("Алиса Лиса", { exact: true }).waitFor();
     assert.equal(
       await otherPage.getByText("Личная задача Алисы", { exact: true }).count(),
-      0,
+      1,
     );
   } finally {
     await device.close();
@@ -383,7 +386,7 @@ try {
     );
   }
   console.log(
-    "Account flow passed: login-only registration, sign-in, profiles, isolated local plans, account menu at 1280/320px.",
+    "Account flow passed: login-only registration, sign-in, profiles, synced plans and account isolation, account menu at 1280/320px.",
   );
 } finally {
   await browser.close();

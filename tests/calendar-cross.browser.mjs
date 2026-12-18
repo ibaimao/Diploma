@@ -137,28 +137,13 @@ try {
   const names = ["Доклад", "Экономика"];
   await add(names[0]);
   await add(names[1]);
-  // Existing local records must upload on the first visit to the new version too.
-  const key = "account." + id + ".study-planner.tasks.v2";
-  await page.waitForFunction(
-    (key) => JSON.parse(localStorage.getItem(key) ?? "[]").length === 2,
-    "account." + id + ".study-planner.unplaced.v1",
-  );
-  await page.evaluate((key) => {
-    const all = JSON.parse(localStorage.getItem(key));
-    all.tasks.push({
-      ...all.tasks[0],
-      id: crypto.randomUUID(),
-      title: "Архив",
-    });
-    localStorage.setItem(key, JSON.stringify(all));
-  }, key);
-  await page.reload();
-  await calendar();
-  const trayKey = "account." + id + ".study-planner.unplaced.v1";
-  await page.waitForFunction(
-    (key) => JSON.parse(localStorage[key]).length === 3,
-    trayKey,
-  );
+  const settled = () =>
+    page.waitForFunction(
+      (id) => !sessionStorage.getItem("account." + id + ".plan.pending"),
+      id,
+    );
+  await add("Архив");
+  await settled();
   const device = process.env.SECOND_BROWSER
     ? await launchBrowser(process.env.SECOND_BROWSER)
     : browser;
@@ -203,10 +188,7 @@ try {
   await geometry(page, "month");
   await page.getByRole("button", { name: "Неделя", exact: true }).click();
   await geometry(page, "week");
-  await page.waitForFunction(
-    (key) => JSON.parse(localStorage[key]).length === 1,
-    trayKey,
-  );
+  await settled();
   await other.reload();
   await other.locator(guide("nav-calendar")).click();
   await other.waitForFunction(
@@ -229,7 +211,7 @@ try {
   await page.evaluate(() => {
     const send = window.fetch;
     window.fetch = async (url, init) => {
-      if (String(url).endsWith("/unplaced") && JSON.parse(init.body).tasks) {
+      if (String(url).endsWith("/plan") && JSON.parse(init.body).patch?.tasks) {
         window.fetch = send;
         await new Promise((resolve) => {
           window.resumeUpload = resolve;
@@ -240,16 +222,24 @@ try {
   });
   await add("Новая запись");
   await page.waitForFunction(() => !!window.resumeUpload);
-  const remote = await call(other, "unplaced", { id });
-  const tasks = JSON.parse(remote.payload);
-  assert.equal(tasks.length, 1);
-  tasks[0].title = "Переименованный архив";
-  await call(other, "unplaced", { id, revision: remote.revision, tasks });
+  const remote = await call(other, "plan", { id });
+  const tasks = remote.plan.tasks;
+  assert.equal(tasks.length, 3);
+  tasks.find((t) => t.title === "Архив").title = "Переименованный архив";
+  await call(other, "plan", {
+    id,
+    revision: remote.revision,
+    write: crypto.randomUUID(),
+    zone: "UTC",
+    patch: { tasks },
+  });
   await page.evaluate(() => window.resumeUpload());
   await page.locator('.unplaced-task[title="Переименованный архив"]').waitFor();
-  const updated = await call(other, "unplaced", { id });
+  await settled();
+  const updated = await call(other, "plan", { id });
   assert.deepEqual(
-    JSON.parse(updated.payload)
+    updated.plan.tasks
+      .filter((t) => !t.planned_date)
       .map((t) => t.title)
       .sort(),
     ["Новая запись", "Переименованный архив"],

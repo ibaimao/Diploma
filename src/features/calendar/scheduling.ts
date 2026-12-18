@@ -1,9 +1,9 @@
-import { textCharacters, titleLimit } from "../../shared/textLimits";
-import type { Task } from "../tasks/types";
-import { deadlineAt, exactDeadline, isLocalDate } from "../tasks/taskDates";
-import { calendarMinutes, defaults, type Durations } from "../timer/pomodoro";
-import { localDay, localDateTime } from "../../shared/time";
-import type { Slot } from "./smartPlanning";
+import { textCharacters, titleLimit } from "../../shared/textLimits.ts";
+import type { Task } from "../tasks/types.ts";
+import { deadlineAt, exactDeadline, isLocalDate } from "../tasks/taskDates.ts";
+import { calendarMinutes, defaults, type Durations } from "../timer/pomodoro.ts";
+import { localDay, localDateTime } from "../../shared/time.ts";
+import type { Slot } from "./smartPlanning.ts";
 
 export interface FixedEvent {
   id: string;
@@ -417,4 +417,4 @@ export function assertEventFree(
   }
 }
 
-export { suggestSlot } from "./smartPlanning";
+export { suggestSlot } from "./smartPlanning.ts";

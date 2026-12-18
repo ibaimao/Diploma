@@ -97,11 +97,13 @@ export function localGame(
   owner: string,
   body: Record<string, unknown>,
   now: number,
+  insidePlan = false,
 ) {
   const command = gameCommand(owner, body);
   const { action } = command;
   const key = creationKey(action);
-  db.exec(action.type === "state" ? "BEGIN" : "BEGIN IMMEDIATE");
+  if (!insidePlan)
+    db.exec(action.type === "state" ? "BEGIN" : "BEGIN IMMEDIATE");
   try {
     const snapshot: Snapshot = {
       wallet: walletFor(db, owner),
@@ -150,10 +152,10 @@ export function localGame(
         JSON.stringify(clock),
       );
     }
-    db.exec("COMMIT");
+    if (!insidePlan) db.exec("COMMIT");
     return view;
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (!insidePlan) db.exec("ROLLBACK");
     throw error;
   }
 }

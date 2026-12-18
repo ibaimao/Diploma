@@ -16,17 +16,14 @@ begin
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',owner_id)::text,true);
   set local role authenticated;
-  insert into public.unplaced_tasks values (owner_id, 1, '[]');
-  if (select count(*) from public.unplaced_tasks) <> 1 then
-    raise exception 'can see another account';
-  end if;
-  update public.unplaced_tasks set revision=2, payload='[{"id":"one"}]'
-    where account_id=owner_id and revision=1;
-  if not found then raise exception 'own tray write rejected'; end if;
-  update public.unplaced_tasks set payload='[]' where account_id=owner_id and revision=1;
-  if found then raise exception 'stale write accepted'; end if;
-  update public.unplaced_tasks set revision=2 where account_id=other_id;
-  if found then raise exception 'can write to another account'; end if;
+  if has_table_privilege('authenticated','public.unplaced_tasks','INSERT')
+    or has_column_privilege('authenticated','public.unplaced_tasks','payload','UPDATE')
+    or has_function_privilege('authenticated','public.plan_read(uuid)','EXECUTE')
+    or has_function_privilege('authenticated','public.plan_history(uuid,bigint)','EXECUTE')
+    or has_function_privilege('authenticated','public.plan_commit(uuid,bigint,text,jsonb,jsonb,jsonb)','EXECUTE')
+    or has_function_privilege('authenticated','public.plan_import_sqlite(uuid,uuid,text,bigint,jsonb,jsonb)','EXECUTE')
+    then raise exception 'Direct access to server-only plan operations'; end if;
+  if (select count(*) from public.unplaced_tasks) <> 0 then raise exception 'Can see another account'; end if;
   reset role;
   if (select revision from public.unplaced_tasks where account_id=other_id) <> 1 then
     raise exception 'changed another account';

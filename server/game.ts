@@ -138,7 +138,11 @@ export function gameCommand(owner: string, input: Record<string, unknown>) {
   } catch {
     throw new AccountError(400, "Проверьте часовой пояс.");
   }
-  return { action, day: (ms: number) => formatter.format(ms) };
+  return {
+    action,
+    prior: input.prior,
+    day: (ms: number) => formatter.format(ms),
+  };
 }
 // Run ids share the per-account creation ledger. A task identifier cannot
 // contain a colon, so a retried begin can never collide with a task or restart a run.
@@ -319,6 +323,17 @@ export function applyGame(
     case "equip": {
       const item = items.find((i) => i.id === action.item);
       if (!item) throw new AccountError(404, "Предмет не найден.");
+      // Retrying a purchase after choosing another outfit must not put
+      // the original item back on the pet.
+      if (action.type === "buy" && wallet.inventory.includes(item.id)) break;
+      if (
+        command.prior !== undefined &&
+        command.prior !== (wallet.equipped[item.category] ?? null)
+      )
+        throw new AccountError(
+          409,
+          "Выбор изменён на другом устройстве. Обновите магазин.",
+        );
       if (!wallet.inventory.includes(item.id)) {
         if (action.type !== "buy")
           throw new AccountError(403, "Сначала купите предмет.");
@@ -336,6 +351,14 @@ export function applyGame(
       break;
     }
     case "remove":
+      if (
+        command.prior !== undefined &&
+        command.prior !== (wallet.equipped[action.category] ?? null)
+      )
+        throw new AccountError(
+          409,
+          "Выбор изменён на другом устройстве. Обновите магазин.",
+        );
       delete wallet.equipped[action.category];
       dirty = true;
       break;

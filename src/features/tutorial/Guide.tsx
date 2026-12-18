@@ -14,7 +14,7 @@ import { point, steps, stepIndex } from "./steps";
 import { positionCoach } from "./positionCoach";
 
 function allowed(id: string, node: Element, anchor: HTMLElement | null) {
-  if (node.closest(".tutorial-tip")) return true;
+  if (node.closest(".tutorial-tip,.tray-warning")) return true;
   if (
     node.closest(
       ".editor-close,.options-close,[data-guide=close-day],[data-guide=timer-close],.game-error",
@@ -152,6 +152,7 @@ export function Guide(live: Live) {
     const hide = () => {
       if (document.hidden) save();
     };
+    save();
     window.addEventListener("pagehide", save);
     document.addEventListener("visibilitychange", hide);
     return () => {

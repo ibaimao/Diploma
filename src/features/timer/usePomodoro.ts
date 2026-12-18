@@ -1,3 +1,6 @@
+import { useContext } from "react";
+import { AccountPlan } from "../account/planClient";
+import { useAccountTimer } from "./useAccountTimer";
 import { readSuspended, startClock } from "./workClock";
 import type { TimerReport } from "../../shared/game";
 import { usePlannerStorage } from "../../shared/plannerStorage";
@@ -45,6 +48,8 @@ export function usePomodoro(
       /* Allow silent timers. */
     });
   }
+  const client = useContext(AccountPlan);
+  const shared = useAccountTimer(practice ? null : client, store, playCue);
   const clock = useRef<ReturnType<typeof startClock> | null>(null);
   if (resume && report && !clock.current && session === resume.session)
     clock.current = startClock(Date.now(), minutes, report, resume.position);
@@ -278,6 +283,7 @@ export function usePomodoro(
     clock.current?.sample(Date.now(), latest.current.endsAt !== null, next);
     setMinutes(next);
   }
+  if (shared) return shared;
   return {
     session,
     pulse,

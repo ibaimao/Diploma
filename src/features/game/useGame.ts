@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { AccountPlan, gameUpdate } from "../account/planClient";
+import { useContext, useCallback, useEffect, useRef, useState } from "react";
 import type { GameAction, GameView, TimerReport } from "../../shared/game";
 import { usePlannerStorage } from "../../shared/plannerStorage";
 import { message } from "../account/api";
@@ -7,10 +8,10 @@ const pendingKey = "study-planner.pending-creations";
 // Persist before queuing the HTTP request. A navigation can cancel a pending
 // promise before keepalive fetch even starts. Acknowledge each report separately
 // so concurrent tabs cannot overwrite one another's unsent samples.
-function timerOutbox(prefix: string) {
+function timerOutbox(prefix: string, legacy: boolean) {
   const waiting = new Map<string, TimerReport>();
   try {
-    for (const key of Object.keys(localStorage)) {
+    for (const key of legacy ? Object.keys(localStorage) : []) {
       if (!key.startsWith(prefix)) continue;
       const report = JSON.parse(localStorage.getItem(key) ?? "null");
       if (report?.type === "begin" || report?.type === "timer")
@@ -47,11 +48,13 @@ function timerOutbox(prefix: string) {
 
 export function useGame(accountId: string | undefined, visible: boolean) {
   const storage = usePlannerStorage();
+  const plan = useContext(AccountPlan);
   const [view, setView] = useState<GameView>();
   const [error, setError] = useState("");
   const [reports] = useState(() =>
-    timerOutbox(storage.key("study-planner.report.")),
+    timerOutbox(storage.key("study-planner.report."), !plan),
   );
+  const latest = useRef<GameView | undefined>(undefined);
   const queue = useRef(Promise.resolve());
   const pending = useRef(new Set<string>());
   function persist() {
@@ -68,11 +71,20 @@ export function useGame(accountId: string | undefined, visible: boolean) {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const timer = action.type === "begin" || action.type === "timer";
       if (timer) reports.add(action);
+      const category =
+        action.type === "buy" || action.type === "equip"
+          ? latest.current?.items.find((i) => i.id === action.item)?.category
+          : action.type === "remove"
+            ? action.category
+            : undefined;
+      const prior = category
+        ? (latest.current?.equipped[category] ?? null)
+        : undefined;
       async function post(action: GameAction) {
         const response = await fetch("/api/account/game", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: accountId, zone, ...action }),
+          body: JSON.stringify({ id: accountId, zone, prior, ...action }),
           keepalive: true,
           signal: AbortSignal.timeout(10000),
         });
@@ -85,6 +97,7 @@ export function useGame(accountId: string | undefined, visible: boolean) {
           pending.current.delete(action.task);
           persist();
         }
+        latest.current = data;
         setView(data);
       }
       const run = queue.current.then(async () => {
@@ -128,9 +141,11 @@ export function useGame(accountId: string | undefined, visible: boolean) {
     refresh();
     window.addEventListener("online", refresh);
     window.addEventListener("focus", refresh);
+    window.addEventListener(gameUpdate, refresh);
     return () => {
       window.removeEventListener("online", refresh);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(gameUpdate, refresh);
     };
   }, [storage, refresh]);
   useEffect(() => {

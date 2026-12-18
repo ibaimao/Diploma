@@ -202,7 +202,7 @@
 .tray-warning {
   position: fixed;
   inset: auto 12px 12px auto;
-  z-index: 20;
+  z-index: 10000;
   max-width: min(390px, 85vw);
   border-radius: 18px;
   padding: 10px 16px;
@@ -216,4 +216,31 @@
   background: #d3e4f6;
   border-radius: 16px;
   padding: 3px 12px;
+}
+
+.plan-transfer {
+  margin-top: 12px;
+  max-height: 36dvh;
+  overflow: auto;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.plan-transfer summary {
+  cursor: pointer;
+}
+.plan-transfer button,
+.plan-transfer input {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  border-radius: 18px;
+  font: inherit;
+  color: inherit;
+  background: #d0e3f5;
+  margin: 8px 0;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.plan-transfer div button:first-of-type {
+  background: #bad4af;
 }

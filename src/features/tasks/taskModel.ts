@@ -1,14 +1,14 @@
-import { textCharacters, titleLimit } from "../../shared/textLimits";
+import { textCharacters, titleLimit } from "../../shared/textLimits.ts";
 export { textCharacters, titleLimit };
-import type { Task, TaskColor, TaskInput, TaskPriority } from "./types";
-import { defaults, type Durations } from "../timer/pomodoro";
+import type { Task, TaskColor, TaskInput, TaskPriority } from "./types.ts";
+import { defaults, type Durations } from "../timer/pomodoro.ts";
 import {
   assertUpcoming,
   placeTask,
   taskIntervals,
-} from "../calendar/scheduling";
-import { localDay, localDateTime } from "../../shared/time";
-import { deadlineAt, isLocalDate, isInstant } from "./taskDates";
+} from "../calendar/scheduling.ts";
+import { localDay, localDateTime } from "../../shared/time.ts";
+import { deadlineAt, isLocalDate, isInstant } from "./taskDates.ts";
 
 export const priorityColors: Record<TaskPriority, TaskColor> = {
   high: "coral",

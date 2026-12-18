@@ -1,4 +1,4 @@
-import { unplacedRequest, emptyPlan, stalePlan } from "./unplaced.ts";
+import { initPlans, localPlan } from "./sqlite-plan.ts";
 import { initGame, localGame } from "./sqlite-game.ts";
 import {
   createHash,
@@ -28,7 +28,7 @@ const sessionCookie = "__Host-planner-local";
 const sessionSeconds = 30 * 86400;
 const loginWindow = 15 * 60 * 1000;
 const profileColumns =
-  "id, login, display_name, avatar, planning_areas, tutorial";
+  "id, login, display_name, avatar, planning_areas, tutorial, profile_version";
 const areasColumn =
   "planning_areas TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(planning_areas) AND json_type(planning_areas) = 'array')";
 
@@ -49,6 +49,10 @@ function migrateProfile(db: DatabaseSync) {
         WHERE goal IN ('study', 'work', 'daily');
       `);
     }
+    if (!columns.some(({ name }) => name === "profile_version"))
+      db.exec(
+        "ALTER TABLE accounts ADD COLUMN profile_version INTEGER NOT NULL DEFAULT 0",
+      );
     if (!columns.some(({ name }) => name === "tutorial"))
       db.exec(
         "ALTER TABLE accounts ADD COLUMN tutorial TEXT NOT NULL DEFAULT 'idle'",
@@ -100,6 +104,7 @@ export function openLocalAccounts(file: string) {
   try {
     migrateProfile(db);
     initGame(db);
+    initPlans(db);
     // In the same statement as registration. Never backfill existing accounts.
     db.exec(`
       CREATE TRIGGER IF NOT EXISTS planner_welcome AFTER INSERT ON accounts
@@ -152,57 +157,50 @@ export function openLocalAccounts(file: string) {
         )
         .get(tokenHash, now);
 
-    if (action === "session") return { profile: readProfile(profile()) };
+    if (action === "session") {
+      const current = readProfile(profile());
+      return current ? { profile: current, sync: true } : { profile: null };
+    }
     if (action === "logout") {
       db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
       setSession(headers, "", 0);
       return {};
     }
-    if (["profile", "game", "tutorial", "unplaced"].includes(action)) {
+    if (["profile", "game", "tutorial", "plan"].includes(action)) {
       const current = profile();
       if (!current) throw new AccountError(401, "Войдите ещё раз.");
       const id = String(current.id);
-      if (action === "unplaced") {
-        const input = unplacedRequest(body.values, id);
-        if (!input)
-          return (
-            db
-              .prepare(
-                "SELECT revision, payload FROM unplaced_tasks WHERE account_id=?",
-              )
-              .get(id) ?? emptyPlan
-          );
-        const { revision, payload } = input;
-        const result =
-          revision === 0
-            ? db
-                .prepare(
-                  "INSERT INTO unplaced_tasks VALUES (?,1,?) ON CONFLICT DO NOTHING",
-                )
-                .run(id, payload)
-            : db
-                .prepare(
-                  "UPDATE unplaced_tasks SET revision=revision+1, payload=? WHERE account_id=? AND revision=?",
-                )
-                .run(payload, id, revision);
-        if (!result.changes) throw stalePlan();
-        return { revision: revision + 1 };
-      }
+      if (action === "plan") return localPlan(db, id, body.values, now);
       if (action === "game") return localGame(db, id, body.values, now);
       if (action === "tutorial") {
-        db.prepare("UPDATE accounts SET tutorial=? WHERE id=?").run(
-          tutorialStep(field, id),
-          id,
-        );
+        const step = tutorialStep(field, id);
+        const plan = localPlan(db, id, { id }, now);
+        if ("plan" in plan)
+          localPlan(
+            db,
+            id,
+            {
+              id,
+              revision: plan.revision,
+              write: randomUUID(),
+              patch: { lesson: { step, examples: null } },
+            },
+            now,
+          );
         return {};
       }
       const { display_name, avatar, planning_areas } = profileFields(body, id);
+      if (
+        body.values.version !== undefined &&
+        body.values.version !== current.profile_version
+      )
+        throw new AccountError(409, "Профиль изменён. Откройте его заново.");
       return {
         profile: readProfile(
           db
             .prepare(
               `
-          UPDATE accounts SET display_name = ?, avatar = ?, planning_areas = ?
+          UPDATE accounts SET display_name = ?, avatar = ?, planning_areas = ?, profile_version=profile_version+1
           WHERE id = ? RETURNING ${profileColumns}
         `,
             )

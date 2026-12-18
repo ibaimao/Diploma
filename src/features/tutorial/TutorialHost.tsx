@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AccountPlan, lessonKey as key } from "../account/planClient";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { PawPrint, PartyPopper, X } from "lucide-react";
 import { PlannerStorage, usePlannerStorage } from "../../shared/plannerStorage";
-import { accountRequest, type Profile } from "../account/api";
+import { type Profile } from "../account/api";
 import { Tutorial } from "./context";
 import { practiceKey, practiceStorage, type Practice } from "./practice";
 import { recover, type Page } from "./resume";
 import { stepIndex, steps } from "./steps";
 import "./tutorial.css";
 
-const key = "study-planner.tutorial.step";
 function greeting(profile: Profile, local: string | null) {
   const step = local ?? profile.tutorial;
   if (step === "welcome" && !profile.avatar) return null;
@@ -118,6 +118,7 @@ export function TutorialHost({
   children: ReactNode;
 }) {
   const storage = usePlannerStorage();
+  const client = useContext(AccountPlan);
   const [step, setStep] = useState<string | null>(() => {
     try {
       return greeting(profile, storage.getItem(key));
@@ -131,8 +132,6 @@ export function TutorialHost({
     page?: Page;
   }>();
   const [error, setError] = useState("");
-  const queue = useRef(Promise.resolve());
-  const latest = useRef(0);
   const prevAvatar = useRef(profile.avatar);
   useEffect(() => {
     if (
@@ -145,41 +144,13 @@ export function TutorialHost({
     prevAvatar.current = profile.avatar;
   }, [profile, session, storage]);
   function save(next: string) {
-    // The local checkpoint survives closing the tab during an in-flight write.
-    try {
-      storage.setItem(key, next);
-    } catch {
-      setError("Проверь доступ к хранилищу браузера.");
-    }
-    const request = ++latest.current;
-    queue.current = queue.current.then(async () => {
-      // A slow connection only needs the most recent pending change.
-      if (request !== latest.current) return;
-      try {
-        await accountRequest("tutorial", { id: profile.id, step: next });
-        if (request === latest.current && storage.getItem(key) === next)
-          localStorage.removeItem(storage.key(key));
-      } catch {
-        /* The local checkpoint will be retried on the next visit. */
-      }
-    });
+    storage.setItem(key, next);
   }
-  useEffect(() => {
-    const retry = () => {
-      try {
-        const next = storage.getItem(key);
-        if (next) save(next);
-      } catch {
-        /* storage disabled */
-      }
-    };
-    retry();
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [storage]);
   function close(done = false) {
     try {
-      localStorage.removeItem(storage.key(practiceKey));
+      (client ? sessionStorage : localStorage).removeItem(
+        storage.key(practiceKey),
+      );
     } catch {
       /* No writes to the real plan. */
     }

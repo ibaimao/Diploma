@@ -201,8 +201,16 @@ try {
   await page.locator("[name=password]").fill(password);
   await click("Войти");
   await page.locator('[data-item="santa"]').waitFor();
-  for (let i = 0; i < 6; i++)
-    await game("create", { task: crypto.randomUUID() });
+  for (let i = 0; i < 6; i++) {
+    await click("Добавить задачу");
+    await page.locator("input[name=title]").fill("Пункт " + i);
+    await click("Сохранить");
+    await btn("Открыть: Пункт " + i).waitFor();
+  }
+  await page.waitForFunction(
+    (id) => !sessionStorage.getItem("account." + id + ".plan.pending"),
+    id,
+  );
   await click("Магазин предметов");
   await click("Головные уборы");
   await click("Купить: Красная шапка с помпоном, 30 монет");

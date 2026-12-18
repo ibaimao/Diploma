@@ -117,7 +117,7 @@ function SettingsForm({
       save(next);
       close();
     } catch {
-      setError("Не удалось сохранить настройки в браузере.");
+      setError("Не удалось сохранить настройки.");
     }
   }
   return (

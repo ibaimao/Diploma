@@ -100,6 +100,7 @@ export default defineConfig({
         "**/.git/**",
         ".dev.vars*",
         "**/local-data/**",
+        "**/work/**",
       ],
     },
     watch: { ignored: "**/local-data/**" },

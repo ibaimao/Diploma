@@ -41,10 +41,6 @@ export function useTasks(onCreated?: (id: string) => void) {
       assertTaskTime(task, next, events);
     }
     repository.save(next);
-    const tray = (items: Task[]) =>
-      JSON.stringify(items.filter((t) => t.planned_date === null));
-    if (tray(current) !== tray(next))
-      window.dispatchEvent(new window.Event("planner-tray-change"));
     for (const task of next) if (!knownIds.has(task.id)) onCreated?.(task.id);
     setTasks(next);
     setError("");

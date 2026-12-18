@@ -1,12 +1,12 @@
-import type { Task, TaskPriority } from "./types";
+import type { Task, TaskPriority } from "./types.ts";
 import {
   categoryLimit,
   noteLimit,
   textCharacters,
   validateInput,
-} from "./taskModel";
-import { isInstant, isLocalDate, exactDeadline } from "./taskDates";
-import { localDay } from "../../shared/time";
+} from "./taskModel.ts";
+import { isInstant, isLocalDate, exactDeadline } from "./taskDates.ts";
+import { localDay } from "../../shared/time.ts";
 
 export const TASKS_KEY = "study-planner.tasks.v2";
 export const LEGACY_TASKS_KEY = "study-planner.tasks.v1";
