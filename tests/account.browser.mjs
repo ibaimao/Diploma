@@ -76,11 +76,15 @@ try {
       .profile;
   const loginA = "Лиса" + uid;
   const loginB = "Кот" + uid;
-  async function authIdentifier() {
+  async function authIdentifier(login) {
     const token = (await context.cookies()).find(
       (c) => c.name === "__Host-planner-access",
     ).value;
-    const { email } = JSON.parse(Buffer.from(token.split(".")[1], "base64url"));
+    const { email, role, user_metadata } = JSON.parse(
+      Buffer.from(token.split(".")[1], "base64url"),
+    );
+    assert.equal(role, "authenticated");
+    assert.equal(user_metadata.login, login);
     assert.match(email, /^[0-9a-f-]{36}@planner\.invalid$/);
     return email;
   }
@@ -162,7 +166,7 @@ try {
   );
   await register(loginA);
   await centeredWithoutPlanner();
-  const emailA = localSQLite ? null : await authIdentifier();
+  const emailA = localSQLite ? null : await authIdentifier(loginA);
   const first = await session();
   assert.equal(first.display_name, loginA);
   assert.equal(first.avatar, null);
@@ -207,7 +211,7 @@ try {
   await centeredWithoutPlanner();
   await register(loginB);
   await centeredWithoutPlanner();
-  const emailB = localSQLite ? null : await authIdentifier();
+  const emailB = localSQLite ? null : await authIdentifier(loginB);
   await page.getByRole("radio", { name: "Кот" }).check();
   await page.setViewportSize({ width: 390, height: 844 });
   await centeredWithoutPlanner();

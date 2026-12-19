@@ -93,22 +93,39 @@ async function account({ request, params, env }: Context, headers: Headers) {
   switch (action) {
     case "register": {
       validateRegistration(password, field("repeat"));
+      if (!ip)
+        throw new AccountError(503, "Не удалось проверить адрес подключения.");
+      const slot = await client.rpc("account_reserve_registration", {
+        client_ip: ip,
+      });
+      if (slot.error) throw slot.error;
+      if (!slot.data)
+        throw new AccountError(
+          429,
+          "Слишком много регистраций. Повторите через 15 минут.",
+        );
       if (await lookup()) throw new AccountError(409, "Этот логин уже занят.");
-      const { data, error } = await client.auth.signUp({
-        // Supabase password accounts need an identifier in email format.
-        email: `${crypto.randomUUID()}@planner.invalid`,
+      // Only the server may choose and confirm a synthetic Auth identifier.
+      // Do not accept an email, role or metadata supplied by the browser.
+      const email = `${crypto.randomUUID()}@planner.invalid`;
+      const { data: created, error } = await client.auth.admin.createUser({
+        email,
         password,
-        options: { data: { login: handle } },
+        email_confirm: true,
+        user_metadata: { login: handle },
       });
       if (error) {
         if (await lookup())
           throw new AccountError(409, "Этот логин уже занят.");
         authError(error);
       }
-      if (!data.session)
+      // Admin creation doesn't issue a session. Sign in with the user's
+      // password and return only that user's session cookies.
+      const { data } = await client.auth.signInWithPassword({ email, password });
+      if (!created.user || !data.session || data.user?.id !== created.user.id)
         throw new AccountError(
           503,
-          "Не удалось открыть сессию. Проверьте настройки регистрации Supabase.",
+          "Аккаунт создан. Не удалось войти автоматически. Войдите по логину и паролю.",
         );
       sessionCookies(headers, data.session);
       return {};

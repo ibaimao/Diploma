@@ -29,7 +29,21 @@ begin
   end loop;
   if public.account_reserve_login(handle || 'other', ip) is not null then raise exception 'IP limit missing'; end if;
   if public.account_reserve_login(handle || 'other', '192.0.2.51') is null then raise exception 'another IP blocked'; end if;
-  if has_function_privilege('anon','public.account_login_email(text)','EXECUTE') or
+  -- Registration has its own IP quota. Login failures from the same address
+  -- must not use it up, and signups must not use up the password quota.
+  for i in 1..25 loop
+    if not public.account_reserve_registration(ip) then raise exception 'shared IP limits'; end if;
+    if not public.account_reserve_registration('192.0.2.52') then raise exception 'early signup limit'; end if;
+  end loop;
+  if public.account_reserve_registration(ip) then raise exception 'registration IP limit missing'; end if;
+  if public.account_reserve_login(handle || 'signup', '192.0.2.52') is null then raise exception 'registration blocked a login'; end if;
+  if not public.account_reserve_registration('192.0.2.53') then raise exception 'unrelated IP blocked'; end if;
+  if has_function_privilege('anon','public.account_reserve_registration(inet)','EXECUTE') or
+     has_function_privilege('authenticated','public.account_reserve_registration(inet)','EXECUTE') or
+     not has_function_privilege('service_role','public.account_reserve_registration(inet)','EXECUTE') or
+     has_table_privilege('authenticated','planner_private.login_attempts','SELECT,INSERT,UPDATE,DELETE') or
+     has_table_privilege('anon','planner_private.login_attempts','SELECT,INSERT,UPDATE,DELETE') or
+     has_function_privilege('anon','public.account_login_email(text)','EXECUTE') or
      has_function_privilege('authenticated','public.account_reserve_login(text,inet)','EXECUTE') or
      has_function_privilege('authenticated','public.account_password_hook(jsonb)','EXECUTE') then raise exception 'public RPC'; end if;
 end
